@@ -392,6 +392,17 @@ local HttpService = game:GetService("HttpService")
 local player = Players.LocalPlayer
 local mouse = player:GetMouse()
 
+-- Chống văng AFK 20 phút: Roblox bắn Idled trước khi kick, giả lập 1 cú click để reset bộ đếm
+pcall(function()
+local VirtualUser = game:GetService("VirtualUser")
+player.Idled:Connect(function()
+pcall(function()
+VirtualUser:CaptureController()
+VirtualUser:ClickButton2(Vector2.new())
+end)
+end)
+end)
+
 local Remotes = ReplicatedStorage:WaitForChild("Chest"):WaitForChild("Remotes")
 local Functions = Remotes:WaitForChild("Functions")
 local Events = Remotes:WaitForChild("Events")
