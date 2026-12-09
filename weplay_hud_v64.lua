@@ -66,7 +66,6 @@ SelectEvery = 3,
 FarmRange = 5000,
 AutoLevel = true,
 AutoQuest = true,
-StatAuto = false, -- Farm Lv: cộng hết điểm vào stat đang cao nhất (bỏ qua 4 nút cộng riêng)
 M1Fruit = true, -- Farm Lv: spam đánh thường + chiêu của trái / kiếm / melee (mục Dungeon luôn spam cả ba)
 M1Sword = true,
 M1Melee = true,
@@ -1501,23 +1500,7 @@ local targets = {}
 local okc, cap = pcall(function() return getrenv()._G.LevelMaxClient end)
 cap = tonumber(okc and cap) or tonumber(_G.LevelMaxClient) or 5450
 local function value(st) local c = ps:FindFirstChild(st[3]) or ps:FindFirstChild(st[3]:lower()) return c and tonumber(c.Value) or 0 end
-if CONFIG.StatAuto then
-local bestV, pick, bestAll = -1, nil, nil
-for _, st in ipairs(STATS) do
-local v = value(st)
-if not bestAll or v > value(bestAll) then bestAll = st end -- hoà thì lấy theo thứ tự Melee, Sword, Fruit, Defense
-if v < cap and v > bestV then bestV, pick = v, st end
-end
-if pick and pick == bestAll then
-targets[1] = pick
-else
--- stat cao nhất đã tối đa: dồn vào các nút cộng đang bật (còn chỗ), không có thì vào stat cao nhất còn lại
 for _, st in ipairs(STATS) do if CONFIG[st[1]] and value(st) < cap then targets[#targets + 1] = st end end
-if #targets == 0 and pick then targets[1] = pick end
-end
-else
-for _, st in ipairs(STATS) do if CONFIG[st[1]] and value(st) < cap then targets[#targets + 1] = st end end
-end
 local n = #targets
 if n > 0 then
 -- nhiều stat được bật thì chia đều điểm; phần dư chia lần lượt, xoay vòng để các lần sau vẫn đều
@@ -3286,11 +3269,11 @@ if not ok then rjInfo.Text, rjInfo.TextColor3 = "Không vào lại được: " .
 end)
 
 local t3, t4 = (CW - 16) / 3, (CW - 24) / 4
-for i, s in ipairs({
-{"Auto Level", "AutoLevel"}, {"Auto Quest", "AutoQuest"}, {"Stat cao nhất", "StatAuto"},
-{"Trái: M1 + chiêu", "M1Fruit"}, {"Kiếm: M1 + chiêu", "M1Sword"}, {"Melee: M1 + chiêu", "M1Melee"},
-}) do
-tile(pages[4], ((i - 1) % 3) * (t3 + 8), math.floor((i - 1) / 3) * 46, t3, 40, s[1], s[2])
+for i, s in ipairs({{"Auto Level", "AutoLevel"}, {"Auto Quest", "AutoQuest"}}) do
+tile(pages[4], (i - 1) * ((CW - 8) / 2 + 8), 0, (CW - 8) / 2, 40, s[1], s[2])
+end
+for i, s in ipairs({{"Trái: M1 + chiêu", "M1Fruit"}, {"Kiếm: M1 + chiêu", "M1Sword"}, {"Melee: M1 + chiêu", "M1Melee"}}) do
+tile(pages[4], (i - 1) * (t3 + 8), 46, t3, 40, s[1], s[2])
 end
 for i, s in ipairs({{"Cộng Melee", "StatMelee"}, {"Cộng Sword", "StatSword"}, {"Cộng Fruit", "StatFruit"}, {"Cộng Defense", "StatDefense"}}) do
 tile(pages[4], (i - 1) * (t4 + 8), 92, t4, 40, s[1], s[2])
