@@ -40,7 +40,6 @@ local ok, e = xpcall(function(...)
 
 local CONFIG = {
 AutoFarm = false,
-AutoHaki = true,
 AutoDungeon = true, -- tự đặt theo mục đang chạy (Dungeon / Farm Lv), script mở lên không mục nào chạy
 DungeonDifficulty = "Normal",
 
@@ -65,7 +64,11 @@ SmartPadRadius = nil,
 DungeonMinY = 5000,
 SelectEvery = 3,
 FarmRange = 5000,
-AutoLevel = false,
+AutoLevel = true,
+StatMelee = false,
+StatSword = false,
+StatFruit = false,
+StatHealth = false,
 LevelAhead = 5,
 LevelSpread = 3,
 HoverHeight = 8,
@@ -849,13 +852,13 @@ end
 
 
 local function levelOf(inst, byName)
-for _, k in ipairs({"Level", "Lvl", "Lv"}) do
+for _, k in ipairs({"Level", "Lvl", "Lv", "Cấp"}) do
 local v = inst:GetAttribute(k)
 local c = inst:FindFirstChild(k)
 v = tonumber(v) or (c and c:IsA("ValueBase") and tonumber(c.Value))
 if v then return v end
 end
-if byName then return tonumber(inst.Name:match("[Ll][Vv]%.?%s*(%d+)") or inst.Name:match("%[(%d+)%]")) end
+if byName then return tonumber(inst.Name:match("[Ll][Vv]%.?%s*(%d+)") or inst.Name:match("[Cc]ấp%s*(%d+)") or inst.Name:match("%[(%d+)%]")) end
 end
 local function myLevel()
 local lv = levelOf(player)
@@ -883,7 +886,7 @@ if dist < maxDist then table.insert(list, {model = model, pos = enemyRoot.Positi
 end
 end
 end
-local on = CONFIG.AutoLevel and not CONFIG.AutoDungeon
+local on = CONFIG.AutoLevel and CONFIG.Mode == "level"
 local me = on and myLevel()
 if on and not me and lastLvLog ~= "nome" then lastLvLog = "nome"; warn("[WePlay HUD] AutoLevel: không đọc được level của mình, farm quái gần nhất") end
 if not me then return list end
@@ -1294,7 +1297,7 @@ end)
 while running() do
 task.wait(1)
 local char = player.Character
-if CONFIG.AutoHaki and char then
+if char then -- haki vũ trang + quan sát luôn tự bật khi script chạy, không có nút tắt
 local now = os.clock()
 local workshop = Workspace:FindFirstChild("CharacterWorkshop")
 local armOn = workshop and workshop:FindFirstChild(player.Name .. "ArmamentGroup")
@@ -1313,6 +1316,35 @@ end
 end
 end
 spawnConn:Disconnect()
+end)
+-- BETA: chưa biết remote cộng điểm của game nên tự dò remote có tên chứa "stat"/"point"; không thấy thì in danh sách remote để gửi lại
+task.spawn(function()
+local remote, dumped
+while running() do
+task.wait(2)
+if CONFIG.AutoFarm and CONFIG.Mode == "level" then
+for _, k in ipairs({{"StatMelee", "Melee"}, {"StatSword", "Sword"}, {"StatFruit", "Fruit"}, {"StatHealth", "Health"}}) do
+if CONFIG[k[1]] then
+if not remote then
+local all = {}
+for _, folder in ipairs({Functions, Events}) do
+for _, r in ipairs(folder:GetChildren()) do
+table.insert(all, r.Name)
+local n = r.Name:lower()
+if not remote and (n:find("stat") or n:find("point")) then remote = r end
+end
+end
+if remote then print("[WePlay HUD] Cộng điểm: dùng remote " .. remote.Name .. " (BETA, đoán tham số)")
+elseif not dumped then dumped = true warn("[WePlay HUD] Cộng điểm: không thấy remote stat. Remote có: " .. table.concat(all, ", ")) end
+end
+if remote then
+if remote:IsA("RemoteFunction") then task.spawn(pcall, remote.InvokeServer, remote, k[2], 1)
+else pcall(remote.FireServer, remote, k[2], 1) end
+end
+end
+end
+end
+end
 end)
 
 
@@ -2653,7 +2685,7 @@ local SECTION_NAMES = {dungeon = "Dungeon", level = "Farm Lv"}
 local function toggleFarm()
 local stop = CONFIG.AutoFarm and CONFIG.Mode == sel
 CONFIG.AutoFarm, CONFIG.Mode = not stop, (not stop) and sel or nil
-if not stop then CONFIG.AutoDungeon, CONFIG.AutoLevel = sel == "dungeon", sel == "level" end
+if not stop then CONFIG.AutoDungeon = sel == "dungeon" end
 paintToggle()
 end
 do local buildMenu = function()
@@ -2980,7 +3012,7 @@ end
 
 local tiles = {
 {"Hầm v2", "DungeonStyle", function() style.set(CONFIG.DungeonStyle == 2 and 1 or 2) end},
-{"Auto Haki", "AutoHaki"}, {"Kiếm hồi máu", "HealSword"}, {"Né đòn", "AutoDodge"}, {"Tự chọn độ khó", "SmartDifficulty"},
+{"Kiếm hồi máu", "HealSword"}, {"Né đòn", "AutoDodge"}, {"Tự chọn độ khó", "SmartDifficulty"},
 {"Ẩn menu", false, function() Frame.Visible, openBtn.Visible = false, true end},
 }
 local tw = (CW - 16) / 3
@@ -3033,15 +3065,12 @@ print("[WePlay HUD] Menu: Rejoin server" .. (ok and "" or (" lỗi: " .. tostrin
 if not ok then rjInfo.Text, rjInfo.TextColor3 = "Không vào lại được: " .. tostring(err), A3 end
 end)
 
-local lt = (CW - 16) / 3
-tile(pages[4], 0, 0, lt, 40, "Auto Haki", "AutoHaki")
-tile(pages[4], lt + 8, 0, lt, 40, "Né đòn", "AutoDodge")
-tile(pages[4], (lt + 8) * 2, 0, lt, 40, "Kiếm hồi máu", "HealSword")
 local lw = (CW - 8) / 2
-stepper(pages[4], 0, 46, lw, 40, "Đánh trước (level)", "LevelAhead", 1, 0, 30, tostring)
-stepper(pages[4], lw + 8, 46, lw, 40, "Nhận quái thấp hơn (level)", "LevelSpread", 1, 0, 20, tostring)
-text(pages[4], {Size = UDim2.new(0, CW - 4, 0, 36), Position = UDim2.new(0, 2, 0, 94), Font = FR, TextSize = 11, TextColor3 = MUTED, TextWrapped = true,
-Text = "Tự đọc level mình và quái, đánh quái cao nhất đánh nổi từ lv1 tới max. Máu & né, Tộc nằm trong mục Dungeon, dùng chung khi farm level."})
+tile(pages[4], 0, 0, CW, 40, "Auto Level (lv1 → max)", "AutoLevel")
+tile(pages[4], 0, 46, lw, 40, "Auto Add Melee Stats", "StatMelee")
+tile(pages[4], lw + 8, 46, lw, 40, "Auto Add Sword Stats", "StatSword")
+tile(pages[4], 0, 92, lw, 40, "Auto Add Fruit Stats", "StatFruit")
+tile(pages[4], lw + 8, 92, lw, 40, "Auto Add Health Stats", "StatHealth")
 refreshAll = function()
 local runTab = CONFIG.AutoFarm and (CONFIG.Mode == "dungeon" and 1 or CONFIG.Mode == "level" and 2)
 local inLevel = cur == 4
