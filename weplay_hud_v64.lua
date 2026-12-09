@@ -1341,8 +1341,20 @@ spawnConn:Disconnect()
 end)
 -- Auto Quest: Wukong gọi Functions.Quest:InvokeServer("take", tên quest), tên quest = chuỗi CurrentQuest ("Kill 4 Sand Bandit").
 -- Danh sách quest lấy từ module QuestManager của game (require được thì dùng), không thì đoán "Kill N <tên quái>" rồi thử từng cái.
+-- Quay lại quest cũ: quest cao nhất mà quái chưa hồi sinh thì nhận quest thấp hơn có quái đang sống để khỏi đứng chờ;
+-- làm xong quest cũ thì quay lại quest mới. Quest cũ hoàn thành mà gần như không còn exp thì bỏ hẳn (deadLv), chỉ làm quest mới và chờ.
 task.spawn(function()
-local QM, bad = nil, {}
+local QM, bad, deadLv = nil, {}, 0
+local function questMobAlive(target)
+local folder = Workspace:FindFirstChild("Monster")
+for _, h in ipairs(folder and folder:GetDescendants() or {}) do
+if h:IsA("Humanoid") and h.Health > 0 and h.Parent then
+local b = mobBase(h.Parent.Name)
+if b ~= "" and (target:find(b, 1, true) == 1 or b:find(target, 1, true) == 1) then return true end
+end
+end
+return false
+end
 local function candidates(me)
 local mobs, out, n = {}, {}, 0
 local folder = Workspace:FindFirstChild("Monster")
@@ -1350,7 +1362,11 @@ for _, h in ipairs(folder and folder:GetDescendants() or {}) do
 if h:IsA("Humanoid") and h.Parent then
 local m = h.Parent
 local b, lv = mobBase(m.Name), levelOf(m, true)
-if b ~= "" and lv and not mobs[b] then mobs[b] = {lv = lv, boss = m.Parent and m.Parent.Name == "Boss"} end
+if b ~= "" and lv then
+local info = mobs[b]
+if not info then info = {lv = lv, boss = m.Parent and m.Parent.Name == "Boss"} mobs[b] = info end
+if h.Health > 0 then info.alive = true end
+end
 end
 end
 if QM == nil then
@@ -1369,7 +1385,7 @@ local b = type(key) == "string" and type(v) == "table" and v.Mob and mobBase(tos
 if b and mobs[b] then
 fromQM[b] = true
 n = n + 1
-out[n] = {key = key, lv = tonumber(v.Level) or tonumber(v.LevelNeed) or mobs[b].lv, ord = n, exact = true}
+out[n] = {key = key, lv = tonumber(v.Level) or tonumber(v.LevelNeed) or mobs[b].lv, ord = n, exact = true, alive = mobs[b].alive}
 end
 end
 end
@@ -1377,41 +1393,79 @@ for b, info in pairs(mobs) do
 if not fromQM[b] then
 for _, c in ipairs(info.boss and {1} or {4, 5, 6, 3, 2, 1}) do
 n = n + 1
-out[n] = {key = "Kill " .. c .. " " .. b, lv = info.lv, ord = n}
+out[n] = {key = "Kill " .. c .. " " .. b, lv = info.lv, ord = n, alive = info.alive}
 end
 end
 end
-local ok = {}
-for _, c in ipairs(out) do if c.lv <= me then ok[#ok + 1] = c end end
-table.sort(ok, function(a, b) if a.lv ~= b.lv then return a.lv > b.lv end return a.ord < b.ord end)
-return ok
+local ok, top = {}, 0
+for _, c in ipairs(out) do
+if c.lv <= me then
+ok[#ok + 1] = c
+if c.lv > top then top = c.lv end
+c.pref = c.alive and c.lv > deadLv and 1 or 0 -- ưu tiên quest có quái đang sống và còn cho exp
+end
+end
+table.sort(ok, function(a, b)
+if a.pref ~= b.pref then return a.pref > b.pref end
+if a.lv ~= b.lv then return a.lv > b.lv end
+return a.ord < b.ord
+end)
+return ok, top
 end
 local lastKey, lastProg, lastChange = nil, nil, os.clock()
+local heldKey, cancelledKey, curTake, snap = nil, nil, nil, nil
 while running() do
 task.wait(1)
 local cq, qf = player:FindFirstChild("CurrentQuest"), Functions:FindFirstChild("Quest")
 local active = CONFIG.AutoFarm and CONFIG.Mode == "level" and CONFIG.AutoLevel and CONFIG.AutoQuest and cq and qf
+local ps = player:FindFirstChild("PlayerStats")
+local function stat(nm) local c = ps and ps:FindFirstChild(nm) return c and tonumber(c.Value) end
+local exp1, lvl1, need1 = stat("exp"), stat("lvl"), stat("expneed")
+if active and cq.Value == "" and heldKey then
+-- vừa xong quest: quest thấp hơn quest mới nhất mà exp thưởng gần như 0 thì không quay lại nữa
+if curTake and curTake.key == heldKey and cancelledKey ~= heldKey and curTake.lv < curTake.top and snap and exp1 and lvl1 and need1 then
+local k = lvl1 - snap.lvl
+local gain = (exp1 - snap.exp) + (k > 0 and k * (snap.need + need1) / 2 or 0)
+if gain < 0.05 * need1 then
+deadLv = math.max(deadLv, curTake.lv)
+print("[WePlay HUD] Auto Quest: quest cũ '" .. heldKey .. "' hết exp, bỏ các quest từ level " .. deadLv .. " trở xuống")
+end
+end
+heldKey = nil
+end
+if cq and cq.Value ~= "" then heldKey = cq.Value end
+snap = exp1 and lvl1 and need1 and {exp = exp1, lvl = lvl1, need = need1} or nil
 if active and cq.Value ~= "" then
--- chống kẹt: quest không tiến triển 90s (quái không có, boss chưa hồi...) thì huỷ, 5 phút sau mới nhận lại quest đó
+-- chống kẹt: quest không tiến triển (có quái sống mà vẫn 90s đứng yên) thì huỷ, 5 phút sau mới nhận lại quest đó.
+-- Nếu chưa có quái nào sống (đang chờ hồi sinh) thì chờ tối đa 10 phút.
 local qp = player:FindFirstChild("QuestProgress")
 local prog = qp and qp.Value
 if cq.Value ~= lastKey or prog ~= lastProg then
 lastKey, lastProg, lastChange = cq.Value, prog, os.clock()
 elseif os.clock() - lastChange > 90 then
-bad[cq.Value] = os.clock() + 300
+local tgt = questTarget()
+if os.clock() - lastChange > 600 or (tgt and questMobAlive(tgt)) then
+bad[cq.Value], cancelledKey = os.clock() + 300, cq.Value
 lastChange = os.clock()
-warn("[WePlay HUD] Auto Quest: '" .. cq.Value .. "' 90s không tiến triển, huỷ để nhận quest khác")
+warn("[WePlay HUD] Auto Quest: '" .. cq.Value .. "' không tiến triển, huỷ để nhận quest khác")
 task.spawn(pcall, function() Functions.EtcFunction:InvokeServer("CancelQuest", {}) end)
+end
 end
 elseif active then
 local me, tries = myLevel(), 0
-for _, c in ipairs(me and candidates(me) or {}) do
+local list, top = {}, 0
+if me then list, top = candidates(me) end
+for _, c in ipairs(list) do
 if tries >= 3 then break end
 if os.clock() > (bad[c.key] or 0) then
 tries = tries + 1
 task.spawn(pcall, function() qf:InvokeServer("take", c.key) end)
 task.wait(0.6)
-if cq.Value ~= "" then print("[WePlay HUD] Auto Quest: nhận '" .. c.key .. "'") break end
+if cq.Value ~= "" then
+curTake = {key = c.key, lv = c.lv, top = top}
+print("[WePlay HUD] Auto Quest: nhận '" .. c.key .. "'" .. (c.lv < top and " (quest cũ, quái mới chưa hồi)" or ""))
+break
+end
 bad[c.key] = os.clock() + (c.exact and 30 or 300)
 end
 end
