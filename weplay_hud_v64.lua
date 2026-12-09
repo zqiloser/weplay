@@ -65,6 +65,9 @@ SmartPadRadius = nil,
 DungeonMinY = 5000,
 SelectEvery = 3,
 FarmRange = 5000,
+AutoLevel = true,
+LevelAhead = 5,
+LevelSpread = 3,
 HoverHeight = 8,
 AutoDodge = true,
 
@@ -845,6 +848,25 @@ end
 
 
 
+local function levelOf(inst, byName)
+for _, k in ipairs({"Level", "Lvl", "Lv"}) do
+local v = inst:GetAttribute(k)
+local c = inst:FindFirstChild(k)
+v = tonumber(v) or (c and c:IsA("ValueBase") and tonumber(c.Value))
+if v then return v end
+end
+if byName then return tonumber(inst.Name:match("[Ll][Vv]%.?%s*(%d+)") or inst.Name:match("%[(%d+)%]")) end
+end
+local function myLevel()
+local lv = levelOf(player)
+for _, f in ipairs({"leaderstats", "Data", "PlayerData", "Stats"}) do
+if lv then break end
+local c = player:FindFirstChild(f)
+lv = c and levelOf(c)
+end
+return lv
+end
+local lastLvLog
 local function scanEnemies(fromPos, maxDist)
 local char = player.Character
 local folder = Workspace:FindFirstChild(CONFIG.AutoDungeon and "MOB" or "Monster")
@@ -857,11 +879,31 @@ local model = obj.Parent
 local enemyRoot = model and model ~= char and getRoot(model)
 if enemyRoot then
 local dist = (fromPos - enemyRoot.Position).Magnitude
-if dist < maxDist then table.insert(list, {model = model, pos = enemyRoot.Position, dist = dist}) end
+if dist < maxDist then table.insert(list, {model = model, pos = enemyRoot.Position, dist = dist, lv = levelOf(model, true) or levelOf(obj)}) end
 end
 end
 end
-return list
+local me = CONFIG.AutoLevel and not CONFIG.AutoDungeon and myLevel()
+if not me then return list end
+-- AutoLevel: đánh quái cao nhất mà mình còn đánh nổi (<= level mình + LevelAhead); lên max thì tự ở lại quái cao nhất
+local cap, best, low = me + CONFIG.LevelAhead, nil, nil
+for _, e in ipairs(list) do
+if e.lv then
+low = math.min(low or e.lv, e.lv)
+if e.lv <= cap then best = math.max(best or e.lv, e.lv) end
+end
+end
+if not low then return list end -- shortcut: không đọc được level quái thì đánh như cũ
+best = best or low
+if lastLvLog ~= me .. "|" .. best then
+lastLvLog = me .. "|" .. best
+print(string.format("[WePlay HUD] AutoLevel: level mình %d -> đánh quái level %d", me, best))
+end
+local out = {}
+for _, e in ipairs(list) do
+if e.lv and e.lv >= best - CONFIG.LevelSpread and e.lv <= math.max(cap, best) then table.insert(out, e) end
+end
+return out
 end
 
 
