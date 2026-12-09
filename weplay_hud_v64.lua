@@ -1365,7 +1365,7 @@ local b = type(key) == "string" and type(v) == "table" and v.Mob and mobBase(tos
 if b and mobs[b] then
 fromQM[b] = true
 n = n + 1
-out[n] = {key = key, lv = tonumber(v.LevelNeed) or mobs[b].lv, ord = n}
+out[n] = {key = key, lv = tonumber(v.Level) or tonumber(v.LevelNeed) or mobs[b].lv, ord = n}
 end
 end
 end
@@ -1400,10 +1400,11 @@ end
 end
 end
 end)
--- BETA cộng điểm: Wukong cho thấy điểm nằm ở PlayerStats.Points, remote nhiều khả năng là Functions.Upgrade nhưng chưa biết tham số.
+-- Cộng điểm: nút trong StatsFrame gọi <RemoteEvent trong StatsFrame>:FireServer(tên stat, số điểm); điểm nằm ở PlayerStats.Points.
+-- Tên stat lấy theo tên khung ("Melee", "Sword", "Fruit", "Defense") nhưng chưa kiểm chứng, nên vẫn thử từng tên và nhớ tên làm Points giảm.
 -- Thử vài dạng gọi, dạng nào làm Points giảm thì nhớ và dùng tiếp; không dạng nào được thì báo 1 lần rồi nghỉ 60 giây.
 task.spawn(function()
-local STATS = {{"StatMelee", {"Melee"}}, {"StatSword", {"Sword", "sword"}}, {"StatFruit", {"DF", "Fruit", "Devil Fruit"}}, {"StatDefense", {"Defense"}}}
+local STATS = {{"StatMelee", {"Melee"}}, {"StatSword", {"Sword", "sword"}}, {"StatFruit", {"Fruit", "DF", "Devil Fruit"}}, {"StatDefense", {"Defense"}}}
 local FORMS = {
 function(r, s, n) return r:InvokeServer(s, n) end,
 function(r, s) return r:InvokeServer(s) end,
@@ -1417,7 +1418,9 @@ while running() do
 task.wait(1.5)
 local ps = CONFIG.AutoFarm and CONFIG.Mode == "level" and player:FindFirstChild("PlayerStats")
 local pts = ps and ps:FindFirstChild("Points")
-local remote = Functions:FindFirstChild("Upgrade") or Events:FindFirstChild("Upgrade")
+local gui = ps and player:FindFirstChild("PlayerGui")
+local sf = gui and gui:FindFirstChild("StatsFrame", true)
+local remote = sf and sf:FindFirstChild("RemoteEvent", true) or Functions:FindFirstChild("Upgrade") or Events:FindFirstChild("Upgrade")
 if pts and pts.Value > 0 and remote and (not nextTry or os.clock() > nextTry) then
 for _, s in ipairs(STATS) do
 if CONFIG[s[1]] then
