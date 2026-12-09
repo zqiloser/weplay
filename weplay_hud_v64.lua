@@ -908,6 +908,7 @@ local b = mobBase(e.model.Name)
 if b ~= "" and (qt:find(b, 1, true) == 1 or b:find(qt, 1, true) == 1) then q[#q + 1] = e end
 end
 if #q > 0 then return q end -- shortcut: quest đang làm mà không thấy quái đó thì rơi về lọc theo level
+if lastLvLog ~= "noq|" .. qt then lastLvLog = "noq|" .. qt; warn("[WePlay HUD] Quest '" .. qt .. "': không có quái này trong Workspace.Monster (chưa tải hoặc ở đảo khác), tạm đánh quái khác") end
 end
 end
 if not me then return list end
