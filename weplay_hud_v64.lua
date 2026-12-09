@@ -41,7 +41,7 @@ local ok, e = xpcall(function(...)
 local CONFIG = {
 AutoFarm = false,
 AutoHaki = true,
-AutoDungeon = false, -- AutoLevel (farm theo level) chỉ chạy khi false; true = chế độ hầm ngục
+AutoDungeon = true, -- tự đặt theo mục đang chạy (Dungeon / Farm Lv), script mở lên không mục nào chạy
 DungeonDifficulty = "Normal",
 
 
@@ -65,7 +65,7 @@ SmartPadRadius = nil,
 DungeonMinY = 5000,
 SelectEvery = 3,
 FarmRange = 5000,
-AutoLevel = true,
+AutoLevel = false,
 LevelAhead = 5,
 LevelSpread = 3,
 HoverHeight = 8,
@@ -2647,11 +2647,14 @@ ScreenGui.Parent = player.PlayerGui
 
 
 local Frame, Title, StatusLabel, KillLabel, ToggleBtn, farmCol
+local sel, paintToggle = "dungeon", function() end
+local SECTION_NAMES = {dungeon = "Dungeon", level = "Farm Lv"}
+-- 2 mục lớn: dungeon / level. Không mục nào chạy cho tới khi bấm nút của mục đang chọn; bật mục này thì mục kia dừng.
 local function toggleFarm()
-CONFIG.AutoFarm = not CONFIG.AutoFarm
-ToggleBtn.Text = CONFIG.AutoFarm and "Dừng farm" or "Bắt đầu farm"
-ToggleBtn.BackgroundColor3 = farmCol[CONFIG.AutoFarm and 1 or 2]
-ToggleBtn.TextColor3 = farmCol[CONFIG.AutoFarm and 3 or 4]
+local stop = CONFIG.AutoFarm and CONFIG.Mode == sel
+CONFIG.AutoFarm, CONFIG.Mode = not stop, (not stop) and sel or nil
+if not stop then CONFIG.AutoDungeon, CONFIG.AutoLevel = sel == "dungeon", sel == "level" end
+paintToggle()
 end
 do local buildMenu = function()
 local C3 = Color3.fromRGB
@@ -2816,11 +2819,16 @@ KillLabel = text(Frame, {Size = UDim2.new(0, W - 196 - 8 - 206, 0, 16), Position
 Font = FR, TextSize = 11, TextColor3 = SUB, TextTruncate = Enum.TextTruncate.AtEnd})
 
 ToggleBtn = round(button(Frame, {Size = UDim2.new(0, 104, 0, 38), Position = UDim2.new(1, -196, 0, 9), Font = FB, TextSize = 13,
-Text = CONFIG.AutoFarm and "Dừng farm" or "Bắt đầu farm", BackgroundColor3 = farmCol[CONFIG.AutoFarm and 1 or 2],
-TextColor3 = farmCol[CONFIG.AutoFarm and 3 or 4]}), 10)
+Text = "", BackgroundColor3 = farmCol[2], TextColor3 = farmCol[4]}), 10)
 grad(ToggleBtn, seq(WHITE, C3(176, 140, 255)))
 local farmGlow = border(ToggleBtn, WHITE, 1.5, 0.5)
 ToggleBtn.MouseButton1Click:Connect(toggleFarm)
+paintToggle = function()
+local on = CONFIG.AutoFarm and CONFIG.Mode == sel
+ToggleBtn.Text = (on and "Dừng " or "Chạy ") .. SECTION_NAMES[sel]
+ToggleBtn.BackgroundColor3 = farmCol[on and 1 or 2]
+ToggleBtn.TextColor3 = farmCol[on and 3 or 4]
+end
 local moreBtn = round(button(Frame, {Size = UDim2.new(0, 76, 0, 38), Position = UDim2.new(1, -84, 0, 9), BackgroundColor3 = PILL,
 Text = "", Font = FB, TextSize = 12, TextColor3 = TXT}), 10)
 border(moreBtn, LINE, 1)
@@ -2850,7 +2858,7 @@ Frame.Visible, openBtn.Visible = true, false
 end)
 
 
-local TABS, TH = {"Chính", "Máu & né", "Tộc", "Server"}, CH / 4
+local TABS, TH = {"Dungeon", "Máu & né", "Tộc", "Farm Lv", "Server"}, CH / 5
 new("Frame", Frame, {Size = UDim2.new(0, 1, 0, CH + 10), Position = UDim2.new(0, 119, 0, TOP + 2), BackgroundColor3 = LINE, BorderSizePixel = 0})
 local ind = round(new("Frame", Frame, {Size = UDim2.new(0, 104, 0, TH - 6), Position = UDim2.new(0, 8, 0, PY + 3), BackgroundColor3 = WHITE,
 BackgroundTransparency = 0.8, BorderSizePixel = 0}), 10)
@@ -2861,7 +2869,11 @@ for i, name in ipairs(TABS) do
 tabBtns[i] = button(Frame, {Size = UDim2.new(0, 104, 0, TH), Position = UDim2.new(0, 8, 0, PY + (i - 1) * TH), BackgroundTransparency = 1,
 Text = name, Font = FB, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left})
 new("UIPadding", tabBtns[i], {PaddingLeft = UDim.new(0, 16)})
-tabBtns[i].MouseButton1Click:Connect(function() cur = i refreshAll() end)
+tabBtns[i].MouseButton1Click:Connect(function()
+cur = i
+if i == 1 then sel = "dungeon" elseif i == 4 then sel = "level" end
+refreshAll()
+end)
 pages[i] = new("Frame", Frame, {Name = "Page" .. i, Size = UDim2.new(0, CW, 0, CH), Position = UDim2.new(0, CX, 0, PY),
 BackgroundTransparency = 1, BorderSizePixel = 0})
 end
@@ -2993,10 +3005,10 @@ text(pages[3], {Size = UDim2.new(0, CW - 74, 0, 40), Position = UDim2.new(0, 74,
 Text = "Tự gửi lệnh tộc như Wukong (không cần phím). Tộc đang bật thì chờ hết hiệu ứng + 58 giây mới bật lại."})
 stepper(pages[3], 0, 92, CW, 40, "Bật tộc khi máu dưới", "RaceBelow", 0.05, 0.2, 0.95, pct)
 
-local rj = round(button(pages[4], {Size = UDim2.new(0, CW, 0, 48), Position = UDim2.new(0, 0, 0, 0), BackgroundColor3 = ROWH,
+local rj = round(button(pages[5], {Size = UDim2.new(0, CW, 0, 48), Position = UDim2.new(0, 0, 0, 0), BackgroundColor3 = ROWH,
 Text = "Rejoin server", Font = FB, TextSize = 15, TextColor3 = TXT}), 10)
 border(rj, A2, 1, 0.35)
-local rjInfo = text(pages[4], {Size = UDim2.new(0, CW - 4, 0, 72), Position = UDim2.new(0, 2, 0, 56), Font = FR, TextSize = 12, TextColor3 = SUB,
+local rjInfo = text(pages[5], {Size = UDim2.new(0, CW - 4, 0, 72), Position = UDim2.new(0, 2, 0, 56), Font = FR, TextSize = 12, TextColor3 = SUB,
 TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top,
 Text = "Vào lại đúng server đang chơi (ở 1 mình thì vào server mới).\nVào xong chạy lại script (hoặc để file vào thư mục autoexec của executor để tự chạy)."})
 rj.MouseButton1Click:Connect(function()
@@ -3010,18 +3022,29 @@ print("[WePlay HUD] Menu: Rejoin server" .. (ok and "" or (" lỗi: " .. tostrin
 if not ok then rjInfo.Text, rjInfo.TextColor3 = "Không vào lại được: " .. tostring(err), A3 end
 end)
 
+local lt = (CW - 16) / 3
+tile(pages[4], 0, 0, lt, 40, "Auto Haki", "AutoHaki")
+tile(pages[4], lt + 8, 0, lt, 40, "Né đòn", "AutoDodge")
+tile(pages[4], (lt + 8) * 2, 0, lt, 40, "Kiếm hồi máu", "HealSword")
+local lw = (CW - 8) / 2
+stepper(pages[4], 0, 46, lw, 40, "Đánh trước (level)", "LevelAhead", 1, 0, 30, tostring)
+stepper(pages[4], lw + 8, 46, lw, 40, "Nhận quái thấp hơn (level)", "LevelSpread", 1, 0, 20, tostring)
+text(pages[4], {Size = UDim2.new(0, CW - 4, 0, 36), Position = UDim2.new(0, 2, 0, 94), Font = FR, TextSize = 11, TextColor3 = MUTED, TextWrapped = true,
+Text = "Tự đọc level mình và quái, đánh quái cao nhất đánh nổi từ lv1 tới max. Máu & né, Tộc dùng chung với Dungeon."})
 refreshAll = function()
+local runTab = CONFIG.AutoFarm and (CONFIG.Mode == "dungeon" and 1 or CONFIG.Mode == "level" and 4)
 for i, pg in ipairs(pages) do
 pg.Visible = i == cur
-tabBtns[i].TextColor3 = i == cur and TXT or SUB
+tabBtns[i].TextColor3 = i == runTab and A1 or (i == cur and TXT or SUB)
 end
 tween(ind, {Position = UDim2.new(0, 8, 0, PY + 3 + (cur - 1) * TH)})
 for _, r in ipairs(rows) do r() end
 diffHead.Text = CONFIG.SmartDifficulty and "ĐỘ KHÓ\ntự chọn" or "ĐỘ KHÓ"
 diffHead.TextColor3 = CONFIG.SmartDifficulty and A1 or A2
 moreBtn.Text = open and "Thu gọn" or "Cài đặt"
-Title.Text = "HUD v64 · " .. (CONFIG.AutoDungeon and ("Hầm " .. tostring(CONFIG.DungeonDifficulty)) or "Farm")
+Title.Text = "HUD v64 · " .. (CONFIG.Mode == "level" and "Farm Lv" or CONFIG.Mode == "dungeon" and ("Hầm " .. tostring(CONFIG.DungeonDifficulty)) or "Chờ chọn mục")
 .. (CONFIG.DungeonStyle == 2 and " · v2" or "")
+paintToggle()
 end
 refreshAll()
 
