@@ -1515,20 +1515,28 @@ local base, extra = math.floor(total / n), total % n
 for i, s in ipairs(targets) do
 local amt = base + (((i - 1 - rr) % n) < extra and 1 or 0)
 if amt > 0 then
-if nameOk[s[1]] then
-call(remote, good, nameOk[s[1]], amt)
-task.wait(0.2)
-else
-for _, name in ipairs(s[2]) do
+if not nameOk[s[1]] then
+-- chưa biết tên đúng: thử từng tên với 1 điểm; chỉ nhận khi CHÍNH stat đó tăng (server có thể nhét tên lạ vào Melee làm Points vẫn giảm)
+local names = {}
+for _, d in ipairs(sf:GetDescendants()) do
+if d:FindFirstChild("ValueFrame") and d.Name:lower():find(s[3]:lower(), 1, true) then names[#names + 1] = d.Name end
+end
+for _, nm in ipairs(s[2]) do names[#names + 1] = nm end
+local function val() local c = ps:FindFirstChild(s[3]) or ps:FindFirstChild(s[3]:lower()) return c and tonumber(c.Value) or 0 end
+for _, name in ipairs(names) do
 for form = good or 1, good or #FORMS do
-local before = pts.Value
-call(remote, form, name, amt)
-task.wait(0.4)
-if pts.Value < before then good, nameOk[s[1]] = form, name print("[WePlay HUD] Cộng điểm: " .. s[1] .. " dạng gọi " .. form .. " tên '" .. name .. "' chạy được") break end
+local b1, b2 = pts.Value, val()
+call(remote, form, name, 1)
+task.wait(0.5)
+if pts.Value < b1 and val() > b2 then good, nameOk[s[1]] = form, name amt = amt - 1 print("[WePlay HUD] Cộng điểm: " .. s[1] .. " dạng gọi " .. form .. " tên '" .. name .. "' chạy được") break end
 end
 if nameOk[s[1]] then break end
 end
-if not nameOk[s[1]] then nextTry = os.clock() + 60 warn("[WePlay HUD] Cộng điểm: thử hết các dạng gọi Upgrade mà Points không giảm, nghỉ 60 giây") break end
+if not nameOk[s[1]] then nextTry = os.clock() + 60 warn("[WePlay HUD] Cộng điểm: " .. s[1] .. " không tìm được tên đúng (stat không tăng), nghỉ 60 giây") break end
+end
+if amt > 0 then
+call(remote, good, nameOk[s[1]], amt)
+task.wait(0.2)
 end
 end
 end
