@@ -3852,6 +3852,7 @@ pcall(function() hum:ChangeState(Enum.HumanoidStateType.Dead) end)
 end
 
 
+local lastRepick = 0
 task.spawn(function()
 while running() do
 task.wait(0.1)
@@ -3863,6 +3864,16 @@ return
 end
 if CONFIG.AutoDungeon and not inDungeon() then return end
 
+if CONFIG.Mode == "level" and CONFIG.AutoLevel and isAlive(currentTarget) and os.clock() - lastRepick > 1 then
+-- Farm Lv: đổi quest/level thì con đang đánh có thể không còn hợp lệ -> chọn lại, không đánh nốt con cũ
+lastRepick = os.clock()
+local _, _, r = getCharacter()
+if r then
+local ok2 = false
+for _, e in ipairs(scanEnemies(r.Position, math.huge)) do if e.model == currentTarget then ok2 = true break end end
+if not ok2 then currentTarget = nil end
+end
+end
 if not isAlive(currentTarget) then
 currentTarget = getNearestEnemy()
 end
