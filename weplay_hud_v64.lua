@@ -3327,6 +3327,41 @@ task.wait(0.5)
 pcall(refreshAll)
 end
 end)
+
+-- Farm Lv tự rejoin khi bị Disconnect: ghi cờ, queue_on_teleport nạp lại script từ GitHub, vào lại game; bản mới thấy cờ (trong 10 phút) thì tự bật Farm Lv.
+local RESUME = "WePlayHUD_resume.txt"
+if isfile and readfile and delfile and select(2, pcall(isfile, RESUME)) == true then
+local okr, txt = pcall(readfile, RESUME)
+pcall(delfile, RESUME)
+local t = okr and tonumber(txt)
+if t and os.time() - t < 600 then
+task.spawn(function()
+task.wait(4)
+if running() and not CONFIG.AutoFarm then sel = "level" toggleFarm() end
+end)
+end
+end
+local rejoining = false
+local function rejoin()
+if rejoining or not (CONFIG.AutoFarm and CONFIG.Mode == "level") then return end
+rejoining = true
+warn("[WePlay HUD] Bị ngắt kết nối, tự vào lại game để tiếp tục Farm Lv")
+if writefile then pcall(writefile, RESUME, tostring(os.time())) end
+local q = queue_on_teleport or (syn and syn.queue_on_teleport)
+if q then pcall(q, 'loadstring(game:HttpGet("https://raw.githubusercontent.com/zqiloser/weplay/main/weplay_hud_v64.lua"))()') end
+for _ = 1, 20 do
+if not running() then return end
+pcall(function() game:GetService("TeleportService"):Teleport(game.PlaceId, player) end)
+task.wait(15)
+end
+end
+pcall(function()
+game:GetService("GuiService").ErrorMessageChanged:Connect(function(m) if m and m ~= "" then task.spawn(rejoin) end end)
+end)
+pcall(function()
+local ov = game:GetService("CoreGui").RobloxPromptGui.promptOverlay
+ov.ChildAdded:Connect(function(c) if c.Name == "ErrorPrompt" then task.spawn(rejoin) end end)
+end)
 end
 buildMenu()
 end
