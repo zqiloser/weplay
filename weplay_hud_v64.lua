@@ -66,6 +66,9 @@ SelectEvery = 3,
 FarmRange = 5000,
 AutoLevel = true,
 AutoQuest = true,
+M1Fruit = true, -- Farm Lv: spam đánh thường của trái / kiếm / melee (mục Dungeon luôn spam cả ba)
+M1Sword = true,
+M1Melee = true,
 StatMelee = false,
 StatSword = false,
 StatFruit = false,
@@ -2269,6 +2272,8 @@ if now - wAt >= (CONFIG.WeaponRefresh or 0.3) or now < wAt then wList, wAt = get
 return wList
 end
 local A = dodgeStats.atk
+local M1KEY = {Power = "M1Fruit", Sword = "M1Sword", Combat = "M1Melee"}
+local function m1Allowed(kind) return CONFIG.Mode ~= "level" or CONFIG[M1KEY[kind]] ~= false end
 
 
 
@@ -2285,7 +2290,7 @@ if highMode() or kiting() then
 A.m1Off = A.m1Off + dt
 elseif now >= nextAt then
 for _, w in ipairs(weaponsNow(now)) do
-if table.find(CONFIG.M1Kinds, w.kind) then invoke(w.id .. "_M1", "M1") end
+if table.find(CONFIG.M1Kinds, w.kind) and m1Allowed(w.kind) then invoke(w.id .. "_M1", "M1") end
 end
 A.m1 = A.m1 + 1
 
@@ -3177,13 +3182,14 @@ print("[WePlay HUD] Menu: Rejoin server" .. (ok and "" or (" lỗi: " .. tostrin
 if not ok then rjInfo.Text, rjInfo.TextColor3 = "Không vào lại được: " .. tostring(err), A3 end
 end)
 
-local lw = (CW - 8) / 2
-tile(pages[4], 0, 0, (CW - 8) / 2, 40, "Auto Level (lv1 → max)", "AutoLevel")
-tile(pages[4], (CW - 8) / 2 + 8, 0, (CW - 8) / 2, 40, "Auto Quest", "AutoQuest")
-tile(pages[4], 0, 46, lw, 40, "Auto Add Melee Stats", "StatMelee")
-tile(pages[4], lw + 8, 46, lw, 40, "Auto Add Sword Stats", "StatSword")
-tile(pages[4], 0, 92, lw, 40, "Auto Add Fruit Stats", "StatFruit")
-tile(pages[4], lw + 8, 92, lw, 40, "Auto Add Defense Stats", "StatDefense")
+local t3 = (CW - 16) / 3
+for i, s in ipairs({
+{"Auto Level", "AutoLevel"}, {"Auto Quest", "AutoQuest"}, {"Spam M1 Trái", "M1Fruit"},
+{"Spam M1 Kiếm", "M1Sword"}, {"Spam M1 Melee", "M1Melee"}, {"Cộng điểm Melee", "StatMelee"},
+{"Cộng điểm Sword", "StatSword"}, {"Cộng điểm Fruit", "StatFruit"}, {"Cộng điểm Defense", "StatDefense"},
+}) do
+tile(pages[4], ((i - 1) % 3) * (t3 + 8), math.floor((i - 1) / 3) * 46, t3, 40, s[1], s[2])
+end
 refreshAll = function()
 local runTab = CONFIG.AutoFarm and (CONFIG.Mode == "dungeon" and 1 or CONFIG.Mode == "level" and 2)
 local inLevel = cur == 4
