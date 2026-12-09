@@ -66,7 +66,7 @@ SelectEvery = 3,
 FarmRange = 5000,
 AutoLevel = true,
 AutoQuest = true,
-M1Fruit = true, -- Farm Lv: spam đánh thường của trái / kiếm / melee (mục Dungeon luôn spam cả ba)
+M1Fruit = true, -- Farm Lv: spam đánh thường + chiêu của trái / kiếm / melee (mục Dungeon luôn spam cả ba)
 M1Sword = true,
 M1Melee = true,
 StatMelee = false,
@@ -2274,6 +2274,14 @@ end
 local A = dodgeStats.atk
 local M1KEY = {Power = "M1Fruit", Sword = "M1Sword", Combat = "M1Melee"}
 local function m1Allowed(kind) return CONFIG.Mode ~= "level" or CONFIG[M1KEY[kind]] ~= false end
+-- chiêu đi cùng nút spam của loại đó (chỉ lọc ở Farm Lv, Dungeon dùng nguyên danh sách)
+local function skillList(now)
+local all = weaponsNow(now)
+if CONFIG.Mode ~= "level" then return all end
+local out = {}
+for _, w in ipairs(all) do if m1Allowed(w.kind) then out[#out + 1] = w end end
+return out
+end
 
 
 
@@ -2328,7 +2336,7 @@ end
 end
 if farming() and not healApi.busy then
 local smartHit, normalHit, aimed
-for n, w in ipairs(weaponsNow(now)) do
+for n, w in ipairs(skillList(now)) do
 local st = rot[w.id]
 if not st then st = {i = 0, nextAt = 0} rot[w.id] = st end
 if not st.held and now >= st.nextAt - 0.004 then
@@ -2374,7 +2382,7 @@ end
 elseif farming() and not healApi.busy and now >= nextDown - 0.004 then
 local smartHit, normalHit = smartAimCFrame(true), aimCFrame()
 held, downAt = {}, (now - nextDown < CONFIG.SkillDelay) and math.min(nextDown, now) or now
-for _, w in ipairs(weaponsNow(now)) do
+for _, w in ipairs(skillList(now)) do
 local smart = smartKind(w.kind)
 local hit = smart and smartHit or normalHit
 if hit then
@@ -3184,8 +3192,8 @@ end)
 
 local t3 = (CW - 16) / 3
 for i, s in ipairs({
-{"Auto Level", "AutoLevel"}, {"Auto Quest", "AutoQuest"}, {"Spam M1 Trái", "M1Fruit"},
-{"Spam M1 Kiếm", "M1Sword"}, {"Spam M1 Melee", "M1Melee"}, {"Cộng điểm Melee", "StatMelee"},
+{"Auto Level", "AutoLevel"}, {"Auto Quest", "AutoQuest"}, {"Trái: M1 + chiêu", "M1Fruit"},
+{"Kiếm: M1 + chiêu", "M1Sword"}, {"Melee: M1 + chiêu", "M1Melee"}, {"Cộng điểm Melee", "StatMelee"},
 {"Cộng điểm Sword", "StatSword"}, {"Cộng điểm Fruit", "StatFruit"}, {"Cộng điểm Defense", "StatDefense"},
 }) do
 tile(pages[4], ((i - 1) % 3) * (t3 + 8), math.floor((i - 1) / 3) * 46, t3, 40, s[1], s[2])
