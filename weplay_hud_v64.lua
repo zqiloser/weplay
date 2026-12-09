@@ -1429,7 +1429,7 @@ function(r, s, n) return r:InvokeServer(s, n) end,
 function(r, s) return r:InvokeServer(s) end,
 function(r, s, n) return r:InvokeServer({Type = s, Amount = n}) end,
 }
-local good, nextTry, nameOk = nil, nil, {}
+local good, nextTry, nameOk, rr = nil, nil, {}, 0
 local function call(r, form, stat, n)
 if r:IsA("RemoteFunction") then pcall(FORMS[form], r, stat, n) else pcall(function() r:FireServer(stat, n) end) end
 end
@@ -1441,33 +1441,44 @@ local gui = ps and player:FindFirstChild("PlayerGui")
 local sf = gui and gui:FindFirstChild("StatsFrame", true)
 local remote = sf and sf:FindFirstChild("RemoteEvent", true) or Functions:FindFirstChild("Upgrade") or Events:FindFirstChild("Upgrade")
 if pts and pts.Value > 0 and remote and (not nextTry or os.clock() > nextTry) then
-local pick
+local targets = {}
 if CONFIG.StatAuto then
-local bestV = -1
+local bestV, pick = -1, nil
 for _, st in ipairs(STATS) do
 local c = ps:FindFirstChild(st[3])
 local v = c and tonumber(c.Value) or 0
 if v > bestV then bestV, pick = v, st end -- hoà thì lấy theo thứ tự Melee, Sword, Fruit, Defense
 end
+targets[1] = pick
 else
-for _, st in ipairs(STATS) do if CONFIG[st[1]] then pick = st break end end
+for _, st in ipairs(STATS) do if CONFIG[st[1]] then targets[#targets + 1] = st end end
 end
-local s = pick
-if s then
+local n = #targets
+if n > 0 then
+-- nhiều stat được bật thì chia đều điểm; phần dư chia lần lượt, xoay vòng để các lần sau vẫn đều
+local total = pts.Value
+local base, extra = math.floor(total / n), total % n
+for i, s in ipairs(targets) do
+local amt = base + (((i - 1 - rr) % n) < extra and 1 or 0)
+if amt > 0 then
 if nameOk[s[1]] then
-call(remote, good, nameOk[s[1]], pts.Value)
+call(remote, good, nameOk[s[1]], amt)
+task.wait(0.2)
 else
 for _, name in ipairs(s[2]) do
 for form = good or 1, good or #FORMS do
 local before = pts.Value
-call(remote, form, name, before)
+call(remote, form, name, amt)
 task.wait(0.4)
 if pts.Value < before then good, nameOk[s[1]] = form, name print("[WePlay HUD] Cộng điểm: " .. s[1] .. " dạng gọi " .. form .. " tên '" .. name .. "' chạy được") break end
 end
 if nameOk[s[1]] then break end
 end
-if not nameOk[s[1]] then nextTry = os.clock() + 60 warn("[WePlay HUD] Cộng điểm: thử hết các dạng gọi Upgrade mà Points không giảm, nghỉ 60 giây") end
+if not nameOk[s[1]] then nextTry = os.clock() + 60 warn("[WePlay HUD] Cộng điểm: thử hết các dạng gọi Upgrade mà Points không giảm, nghỉ 60 giây") break end
 end
+end
+end
+rr = (rr + extra) % n
 end
 end
 end
