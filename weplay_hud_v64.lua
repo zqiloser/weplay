@@ -1497,16 +1497,26 @@ local sf = gui and gui:FindFirstChild("StatsFrame", true)
 local remote = sf and sf:FindFirstChild("RemoteEvent", true) or Functions:FindFirstChild("Upgrade") or Events:FindFirstChild("Upgrade")
 if pts and pts.Value > 0 and remote and (not nextTry or os.clock() > nextTry) then
 local targets = {}
+-- stat đã chạm mức tối đa (game ghi "(Tối đa)", ngưỡng _G.LevelMaxClient của game) thì không cộng thêm được nữa
+local okc, cap = pcall(function() return getrenv()._G.LevelMaxClient end)
+cap = tonumber(okc and cap) or tonumber(_G.LevelMaxClient) or 5450
+local function value(st) local c = ps:FindFirstChild(st[3]) or ps:FindFirstChild(st[3]:lower()) return c and tonumber(c.Value) or 0 end
 if CONFIG.StatAuto then
-local bestV, pick = -1, nil
+local bestV, pick, bestAll = -1, nil, nil
 for _, st in ipairs(STATS) do
-local c = ps:FindFirstChild(st[3])
-local v = c and tonumber(c.Value) or 0
-if v > bestV then bestV, pick = v, st end -- hoà thì lấy theo thứ tự Melee, Sword, Fruit, Defense
+local v = value(st)
+if not bestAll or v > value(bestAll) then bestAll = st end -- hoà thì lấy theo thứ tự Melee, Sword, Fruit, Defense
+if v < cap and v > bestV then bestV, pick = v, st end
 end
+if pick and pick == bestAll then
 targets[1] = pick
 else
-for _, st in ipairs(STATS) do if CONFIG[st[1]] then targets[#targets + 1] = st end end
+-- stat cao nhất đã tối đa: dồn vào các nút cộng đang bật (còn chỗ), không có thì vào stat cao nhất còn lại
+for _, st in ipairs(STATS) do if CONFIG[st[1]] and value(st) < cap then targets[#targets + 1] = st end end
+if #targets == 0 and pick then targets[1] = pick end
+end
+else
+for _, st in ipairs(STATS) do if CONFIG[st[1]] and value(st) < cap then targets[#targets + 1] = st end end
 end
 local n = #targets
 if n > 0 then
