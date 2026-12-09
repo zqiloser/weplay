@@ -65,6 +65,7 @@ DungeonMinY = 5000,
 SelectEvery = 3,
 FarmRange = 5000,
 AutoLevel = true,
+AutoQuest = true,
 StatMelee = false,
 StatSword = false,
 StatFruit = false,
@@ -869,6 +870,13 @@ lv = c and levelOf(c)
 end
 return lv
 end
+local function mobBase(name) return (name:gsub("%s*%[.-%]%s*$", "")) end
+-- quái của quest đang làm: CurrentQuest có dạng "Kill 4 Sand Bandit"
+local function questTarget()
+local cq = player:FindFirstChild("CurrentQuest")
+local v = cq and cq.Value
+return type(v) == "string" and v:match("^Kill%s+%d+%s+(.+)$") or nil
+end
 local lastLvLog
 local function scanEnemies(fromPos, maxDist)
 local char = player.Character
@@ -889,6 +897,16 @@ end
 local on = CONFIG.AutoLevel and CONFIG.Mode == "level"
 local me = on and myLevel()
 if on and not me and lastLvLog ~= "nome" then lastLvLog = "nome"; warn("[WePlay HUD] AutoLevel: không đọc được level của mình, farm quái gần nhất") end
+if on and CONFIG.AutoQuest then
+local qt, q = questTarget(), {}
+if qt then
+for _, e in ipairs(list) do
+local b = mobBase(e.model.Name)
+if b ~= "" and (qt:find(b, 1, true) == 1 or b:find(qt, 1, true) == 1) then q[#q + 1] = e end
+end
+if #q > 0 then return q end -- shortcut: quest đang làm mà không thấy quái đó thì rơi về lọc theo level
+end
+end
 if not me then return list end
 -- AutoLevel: đánh quái cao nhất mà mình còn đánh nổi (<= level mình + LevelAhead); lên max thì tự ở lại quái cao nhất
 local cap, best, low = me + CONFIG.LevelAhead, nil, nil
@@ -1316,6 +1334,71 @@ end
 end
 end
 spawnConn:Disconnect()
+end)
+-- Auto Quest: Wukong gọi Functions.Quest:InvokeServer("take", tên quest), tên quest = chuỗi CurrentQuest ("Kill 4 Sand Bandit").
+-- Danh sách quest lấy từ module QuestManager của game (require được thì dùng), không thì đoán "Kill N <tên quái>" rồi thử từng cái.
+task.spawn(function()
+local QM, bad = nil, {}
+local function candidates(me)
+local mobs, out, n = {}, {}, 0
+local folder = Workspace:FindFirstChild("Monster")
+for _, h in ipairs(folder and folder:GetDescendants() or {}) do
+if h:IsA("Humanoid") and h.Parent then
+local m = h.Parent
+local b, lv = mobBase(m.Name), levelOf(m, true)
+if b ~= "" and lv and not mobs[b] then mobs[b] = {lv = lv, boss = m.Parent and m.Parent.Name == "Boss"} end
+end
+end
+if QM == nil then
+QM = false
+for _, d in ipairs(ReplicatedStorage:GetDescendants()) do
+if d:IsA("ModuleScript") and d.Name == "QuestManager" then
+local ok, m = pcall(require, d)
+if ok and type(m) == "table" then QM = m break end
+end
+end
+end
+local fromQM = {}
+if QM then
+for key, v in pairs(QM) do
+local b = type(key) == "string" and type(v) == "table" and v.Mob and mobBase(tostring(v.Mob))
+if b and mobs[b] then
+fromQM[b] = true
+n = n + 1
+out[n] = {key = key, lv = tonumber(v.LevelNeed) or mobs[b].lv, ord = n}
+end
+end
+end
+for b, info in pairs(mobs) do
+if not fromQM[b] then
+for _, c in ipairs(info.boss and {1} or {4, 5, 6, 3, 2, 1}) do
+n = n + 1
+out[n] = {key = "Kill " .. c .. " " .. b, lv = info.lv, ord = n}
+end
+end
+end
+local ok = {}
+for _, c in ipairs(out) do if c.lv <= me then ok[#ok + 1] = c end end
+table.sort(ok, function(a, b) if a.lv ~= b.lv then return a.lv > b.lv end return a.ord < b.ord end)
+return ok
+end
+while running() do
+task.wait(1)
+local cq, qf = player:FindFirstChild("CurrentQuest"), Functions:FindFirstChild("Quest")
+if CONFIG.AutoFarm and CONFIG.Mode == "level" and CONFIG.AutoLevel and CONFIG.AutoQuest and cq and qf and cq.Value == "" then
+local me, tries = myLevel(), 0
+for _, c in ipairs(me and candidates(me) or {}) do
+if tries >= 3 then break end
+if os.clock() > (bad[c.key] or 0) then
+tries = tries + 1
+task.spawn(pcall, function() qf:InvokeServer("take", c.key) end)
+task.wait(0.6)
+if cq.Value ~= "" then print("[WePlay HUD] Auto Quest: nhận '" .. c.key .. "'") break end
+bad[c.key] = os.clock() + 300
+end
+end
+end
+end
 end)
 -- BETA cộng điểm: Wukong cho thấy điểm nằm ở PlayerStats.Points, remote nhiều khả năng là Functions.Upgrade nhưng chưa biết tham số.
 -- Thử vài dạng gọi, dạng nào làm Points giảm thì nhớ và dùng tiếp; không dạng nào được thì báo 1 lần rồi nghỉ 60 giây.
@@ -3078,7 +3161,8 @@ if not ok then rjInfo.Text, rjInfo.TextColor3 = "Không vào lại được: " .
 end)
 
 local lw = (CW - 8) / 2
-tile(pages[4], 0, 0, CW, 40, "Auto Level (lv1 → max)", "AutoLevel")
+tile(pages[4], 0, 0, (CW - 8) / 2, 40, "Auto Level (lv1 → max)", "AutoLevel")
+tile(pages[4], (CW - 8) / 2 + 8, 0, (CW - 8) / 2, 40, "Auto Quest", "AutoQuest")
 tile(pages[4], 0, 46, lw, 40, "Auto Add Melee Stats", "StatMelee")
 tile(pages[4], lw + 8, 46, lw, 40, "Auto Add Sword Stats", "StatSword")
 tile(pages[4], 0, 92, lw, 40, "Auto Add Fruit Stats", "StatFruit")
