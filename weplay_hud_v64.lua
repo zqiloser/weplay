@@ -3328,25 +3328,25 @@ pcall(refreshAll)
 end
 end)
 
--- Farm Lv tự rejoin khi bị Disconnect: ghi cờ, queue_on_teleport nạp lại script từ GitHub, vào lại game; bản mới thấy cờ (trong 10 phút) thì tự bật Farm Lv.
+-- Tự rejoin khi bị Disconnect (cả Dungeon lẫn Farm Lv, khi đang chạy): ghi cờ + mục đang chạy, queue_on_teleport nạp lại script từ GitHub, vào lại game; bản mới thấy cờ (trong 10 phút) thì tự bật lại đúng mục đó.
 local RESUME = "WePlayHUD_resume.txt"
 if isfile and readfile and delfile and select(2, pcall(isfile, RESUME)) == true then
 local okr, txt = pcall(readfile, RESUME)
 pcall(delfile, RESUME)
-local t = okr and tonumber(txt)
-if t and os.time() - t < 600 then
+local ts, mode = tostring(okr and txt or ""):match("^(%d+)|(%a+)$")
+if ts and (mode == "level" or mode == "dungeon") and os.time() - tonumber(ts) < 600 then
 task.spawn(function()
 task.wait(4)
-if running() and not CONFIG.AutoFarm then sel = "level" toggleFarm() end
+if running() and not CONFIG.AutoFarm then sel = mode toggleFarm() end
 end)
 end
 end
 local rejoining = false
 local function rejoin()
-if rejoining or not (CONFIG.AutoFarm and CONFIG.Mode == "level") then return end
+if rejoining or not (CONFIG.AutoFarm and CONFIG.Mode) then return end
 rejoining = true
-warn("[WePlay HUD] Bị ngắt kết nối, tự vào lại game để tiếp tục Farm Lv")
-if writefile then pcall(writefile, RESUME, tostring(os.time())) end
+warn("[WePlay HUD] Bị ngắt kết nối, tự vào lại game để chạy tiếp")
+if writefile then pcall(writefile, RESUME, os.time() .. "|" .. CONFIG.Mode) end
 local q = queue_on_teleport or (syn and syn.queue_on_teleport)
 if q then pcall(q, 'loadstring(game:HttpGet("https://raw.githubusercontent.com/zqiloser/weplay/main/weplay_hud_v64.lua"))()') end
 for _ = 1, 20 do
