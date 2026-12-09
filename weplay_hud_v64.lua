@@ -862,7 +862,7 @@ if byName then return tonumber(inst.Name:match("[Ll][Vv]%.?%s*(%d+)") or inst.Na
 end
 local function myLevel()
 local lv = levelOf(player)
-for _, f in ipairs({"leaderstats", "Data", "PlayerData", "Stats"}) do
+for _, f in ipairs({"PlayerStats", "leaderstats", "Data", "PlayerData", "Stats"}) do
 if lv then break end
 local c = player:FindFirstChild(f)
 lv = c and levelOf(c)
