@@ -945,7 +945,7 @@ end
 local function getNearestEnemy()
 local _, _, rootPart = getCharacter()
 if not rootPart then return nil end
-return getNearestEnemies(1, rootPart.Position, CONFIG.AutoDungeon and math.huge or CONFIG.FarmRange)[1]
+return getNearestEnemies(1, rootPart.Position, (CONFIG.AutoDungeon or CONFIG.Mode == "level") and math.huge or CONFIG.FarmRange)[1]
 end
 
 
@@ -1365,7 +1365,7 @@ local b = type(key) == "string" and type(v) == "table" and v.Mob and mobBase(tos
 if b and mobs[b] then
 fromQM[b] = true
 n = n + 1
-out[n] = {key = key, lv = tonumber(v.Level) or tonumber(v.LevelNeed) or mobs[b].lv, ord = n}
+out[n] = {key = key, lv = tonumber(v.Level) or tonumber(v.LevelNeed) or mobs[b].lv, ord = n, exact = true}
 end
 end
 end
@@ -1382,10 +1382,24 @@ for _, c in ipairs(out) do if c.lv <= me then ok[#ok + 1] = c end end
 table.sort(ok, function(a, b) if a.lv ~= b.lv then return a.lv > b.lv end return a.ord < b.ord end)
 return ok
 end
+local lastKey, lastProg, lastChange = nil, nil, os.clock()
 while running() do
 task.wait(1)
 local cq, qf = player:FindFirstChild("CurrentQuest"), Functions:FindFirstChild("Quest")
-if CONFIG.AutoFarm and CONFIG.Mode == "level" and CONFIG.AutoLevel and CONFIG.AutoQuest and cq and qf and cq.Value == "" then
+local active = CONFIG.AutoFarm and CONFIG.Mode == "level" and CONFIG.AutoLevel and CONFIG.AutoQuest and cq and qf
+if active and cq.Value ~= "" then
+-- chống kẹt: quest không tiến triển 90s (quái không có, boss chưa hồi...) thì huỷ, 5 phút sau mới nhận lại quest đó
+local qp = player:FindFirstChild("QuestProgress")
+local prog = qp and qp.Value
+if cq.Value ~= lastKey or prog ~= lastProg then
+lastKey, lastProg, lastChange = cq.Value, prog, os.clock()
+elseif os.clock() - lastChange > 90 then
+bad[cq.Value] = os.clock() + 300
+lastChange = os.clock()
+warn("[WePlay HUD] Auto Quest: '" .. cq.Value .. "' 90s không tiến triển, huỷ để nhận quest khác")
+task.spawn(pcall, function() Functions.EtcFunction:InvokeServer("CancelQuest", {}) end)
+end
+elseif active then
 local me, tries = myLevel(), 0
 for _, c in ipairs(me and candidates(me) or {}) do
 if tries >= 3 then break end
@@ -1394,7 +1408,7 @@ tries = tries + 1
 task.spawn(pcall, function() qf:InvokeServer("take", c.key) end)
 task.wait(0.6)
 if cq.Value ~= "" then print("[WePlay HUD] Auto Quest: nhận '" .. c.key .. "'") break end
-bad[c.key] = os.clock() + 300
+bad[c.key] = os.clock() + (c.exact and 30 or 300)
 end
 end
 end
