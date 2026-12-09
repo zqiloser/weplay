@@ -1344,7 +1344,7 @@ end)
 -- Quay lại quest cũ: quest cao nhất mà quái chưa hồi sinh thì nhận quest thấp hơn có quái đang sống để khỏi đứng chờ;
 -- làm xong quest cũ thì quay lại quest mới. Quest cũ hoàn thành mà gần như không còn exp thì bỏ hẳn (deadLv), chỉ làm quest mới và chờ.
 task.spawn(function()
-local QM, bad, deadLv = nil, {}, 0
+local QM, bad, deadLv, doneTopLv = nil, {}, 0, -1
 local function questMobAlive(target)
 local folder = Workspace:FindFirstChild("Monster")
 for _, h in ipairs(folder and folder:GetDescendants() or {}) do
@@ -1398,11 +1398,11 @@ end
 end
 end
 local ok, top = {}, 0
+for _, c in ipairs(out) do if c.lv <= me and c.lv > top then top = c.lv end end
 for _, c in ipairs(out) do
 if c.lv <= me then
 ok[#ok + 1] = c
-if c.lv > top then top = c.lv end
-c.pref = c.alive and c.lv > deadLv and 1 or 0 -- ưu tiên quest có quái đang sống và còn cho exp
+c.pref = top == doneTopLv and c.alive and c.lv > deadLv and 1 or 0 -- chỉ khi đã xong quest mới nhất của bậc này mà quái chưa hồi mới ưu tiên quest cũ có quái sống
 end
 end
 table.sort(ok, function(a, b)
@@ -1422,6 +1422,7 @@ local ps = player:FindFirstChild("PlayerStats")
 local function stat(nm) local c = ps and ps:FindFirstChild(nm) return c and tonumber(c.Value) end
 local exp1, lvl1, need1 = stat("exp"), stat("lvl"), stat("expneed")
 if active and cq.Value == "" and heldKey then
+if curTake and curTake.key == heldKey and cancelledKey ~= heldKey and curTake.lv >= curTake.top then doneTopLv = curTake.lv end
 -- vừa xong quest: quest thấp hơn quest mới nhất mà exp thưởng gần như 0 thì không quay lại nữa
 if curTake and curTake.key == heldKey and cancelledKey ~= heldKey and curTake.lv < curTake.top and snap and exp1 and lvl1 and need1 then
 local k = lvl1 - snap.lvl
