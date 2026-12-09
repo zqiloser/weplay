@@ -39,7 +39,7 @@ local ok, e = xpcall(function(...)
 
 
 local CONFIG = {
-AutoFarm = true,
+AutoFarm = false,
 AutoHaki = true,
 AutoDungeon = true,
 DungeonDifficulty = "Normal",
