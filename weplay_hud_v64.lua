@@ -2665,8 +2665,8 @@ C3(255, 72, 180), C3(255, 255, 255)
 local FB, FM, FR, FX = Enum.Font.GothamBold, Enum.Font.GothamMedium, Enum.Font.Gotham, Enum.Font.Michroma
 farmCol = {C3(255, 84, 128), C3(0, 214, 255), WHITE, WHITE}
 
-local W, TOP, PY, CX, CW, CH = 620, 56, 66, 126, 484, 132
-local H = PY + CH + 10
+local W, TOP, PY, CX, CW, CH, SUBH = 620, 56, 66, 126, 484, 132, 34
+local H = PY + SUBH + CH + 10
 local vw, vh = 1000, 600
 pcall(function() local v = workspace.CurrentCamera.ViewportSize vw, vh = v.X, v.Y end)
 local levels = (type(CONFIG.SmartLevels) == "table" and #CONFIG.SmartLevels > 0) and CONFIG.SmartLevels or {"Easy", "Normal", "Hard"}
@@ -2858,8 +2858,9 @@ Frame.Visible, openBtn.Visible = true, false
 end)
 
 
-local TABS, TH = {"Dungeon", "Máu & né", "Tộc", "Farm Lv", "Server"}, CH / 5
-new("Frame", Frame, {Size = UDim2.new(0, 1, 0, CH + 10), Position = UDim2.new(0, 119, 0, TOP + 2), BackgroundColor3 = LINE, BorderSizePixel = 0})
+local TABS, TH = {"Dungeon", "Farm Lv"}, (SUBH + CH) / 2
+local DPAGES, lastDungeon = {{1, "Chính"}, {2, "Máu & né"}, {3, "Tộc"}, {5, "Server"}}, 1 -- trang con của mục Dungeon
+new("Frame", Frame, {Size = UDim2.new(0, 1, 0, SUBH + CH + 10), Position = UDim2.new(0, 119, 0, TOP + 2), BackgroundColor3 = LINE, BorderSizePixel = 0})
 local ind = round(new("Frame", Frame, {Size = UDim2.new(0, 104, 0, TH - 6), Position = UDim2.new(0, 8, 0, PY + 3), BackgroundColor3 = WHITE,
 BackgroundTransparency = 0.8, BorderSizePixel = 0}), 10)
 grad(ind, AUR)
@@ -2870,13 +2871,23 @@ tabBtns[i] = button(Frame, {Size = UDim2.new(0, 104, 0, TH), Position = UDim2.ne
 Text = name, Font = FB, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left})
 new("UIPadding", tabBtns[i], {PaddingLeft = UDim.new(0, 16)})
 tabBtns[i].MouseButton1Click:Connect(function()
-cur = i
-if i == 1 then sel = "dungeon" elseif i == 4 then sel = "level" end
+sel = i == 1 and "dungeon" or "level"
+cur = i == 1 and lastDungeon or 4
 refreshAll()
 end)
-pages[i] = new("Frame", Frame, {Name = "Page" .. i, Size = UDim2.new(0, CW, 0, CH), Position = UDim2.new(0, CX, 0, PY),
+end
+for i = 1, 5 do
+pages[i] = new("Frame", Frame, {Name = "Page" .. i, Size = UDim2.new(0, CW, 0, CH), Position = UDim2.new(0, CX, 0, PY + SUBH),
 BackgroundTransparency = 1, BorderSizePixel = 0})
 end
+local subBtns, subW = {}, CW / #DPAGES
+for k, d in ipairs(DPAGES) do
+subBtns[k] = round(button(Frame, {Size = UDim2.new(0, subW - 6, 0, 28), Position = UDim2.new(0, CX + (k - 1) * subW, 0, PY), BackgroundColor3 = PILL,
+Text = d[2], Font = FB, TextSize = 12, TextColor3 = SUB}), 8)
+subBtns[k].MouseButton1Click:Connect(function() lastDungeon, cur = d[1], d[1] refreshAll() end)
+end
+local lvHead = text(Frame, {Size = UDim2.new(0, CW, 0, 28), Position = UDim2.new(0, CX + 4, 0, PY), Text = "FARM THEO LEVEL · lv1 → max", Font = FB,
+TextSize = 12, TextColor3 = A2, Visible = false})
 local function label(p, x, y, w, h, s)
 return text(p, {Size = UDim2.new(0, w, 0, h), Position = UDim2.new(0, x, 0, y), Text = s, Font = FB, TextSize = 11, TextColor3 = A2,
 TextWrapped = true})
@@ -3030,14 +3041,18 @@ local lw = (CW - 8) / 2
 stepper(pages[4], 0, 46, lw, 40, "Đánh trước (level)", "LevelAhead", 1, 0, 30, tostring)
 stepper(pages[4], lw + 8, 46, lw, 40, "Nhận quái thấp hơn (level)", "LevelSpread", 1, 0, 20, tostring)
 text(pages[4], {Size = UDim2.new(0, CW - 4, 0, 36), Position = UDim2.new(0, 2, 0, 94), Font = FR, TextSize = 11, TextColor3 = MUTED, TextWrapped = true,
-Text = "Tự đọc level mình và quái, đánh quái cao nhất đánh nổi từ lv1 tới max. Máu & né, Tộc dùng chung với Dungeon."})
+Text = "Tự đọc level mình và quái, đánh quái cao nhất đánh nổi từ lv1 tới max. Máu & né, Tộc nằm trong mục Dungeon, dùng chung khi farm level."})
 refreshAll = function()
-local runTab = CONFIG.AutoFarm and (CONFIG.Mode == "dungeon" and 1 or CONFIG.Mode == "level" and 4)
-for i, pg in ipairs(pages) do
-pg.Visible = i == cur
-tabBtns[i].TextColor3 = i == runTab and A1 or (i == cur and TXT or SUB)
+local runTab = CONFIG.AutoFarm and (CONFIG.Mode == "dungeon" and 1 or CONFIG.Mode == "level" and 2)
+local inLevel = cur == 4
+for i, pg in ipairs(pages) do pg.Visible = i == cur end
+for i, b in ipairs(tabBtns) do b.TextColor3 = i == runTab and A1 or ((i == 2) == inLevel and TXT or SUB) end
+for k, d in ipairs(DPAGES) do
+subBtns[k].Visible = not inLevel
+subBtns[k].BackgroundColor3, subBtns[k].TextColor3 = (cur == d[1]) and ROWH or PILL, (cur == d[1]) and TXT or SUB
 end
-tween(ind, {Position = UDim2.new(0, 8, 0, PY + 3 + (cur - 1) * TH)})
+lvHead.Visible = inLevel
+tween(ind, {Position = UDim2.new(0, 8, 0, PY + 3 + (inLevel and TH or 0))})
 for _, r in ipairs(rows) do r() end
 diffHead.Text = CONFIG.SmartDifficulty and "ĐỘ KHÓ\ntự chọn" or "ĐỘ KHÓ"
 diffHead.TextColor3 = CONFIG.SmartDifficulty and A1 or A2
