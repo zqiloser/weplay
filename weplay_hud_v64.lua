@@ -68,7 +68,7 @@ AutoLevel = true,
 StatMelee = false,
 StatSword = false,
 StatFruit = false,
-StatHealth = false,
+StatDefense = false,
 LevelAhead = 5,
 LevelSpread = 3,
 HoverHeight = 8,
@@ -852,7 +852,7 @@ end
 
 
 local function levelOf(inst, byName)
-for _, k in ipairs({"Level", "Lvl", "Lv", "Cấp"}) do
+for _, k in ipairs({"Level", "Lvl", "lvl", "Lv", "Cấp"}) do
 local v = inst:GetAttribute(k)
 local c = inst:FindFirstChild(k)
 v = tonumber(v) or (c and c:IsA("ValueBase") and tonumber(c.Value))
@@ -1317,30 +1317,42 @@ end
 end
 spawnConn:Disconnect()
 end)
--- BETA: chưa biết remote cộng điểm của game nên tự dò remote có tên chứa "stat"/"point"; không thấy thì in danh sách remote để gửi lại
+-- BETA cộng điểm: Wukong cho thấy điểm nằm ở PlayerStats.Points, remote nhiều khả năng là Functions.Upgrade nhưng chưa biết tham số.
+-- Thử vài dạng gọi, dạng nào làm Points giảm thì nhớ và dùng tiếp; không dạng nào được thì báo 1 lần rồi nghỉ 60 giây.
 task.spawn(function()
-local remote, dumped
+local STATS = {{"StatMelee", {"Melee"}}, {"StatSword", {"Sword", "sword"}}, {"StatFruit", {"DF", "Fruit", "Devil Fruit"}}, {"StatDefense", {"Defense"}}}
+local FORMS = {
+function(r, s, n) return r:InvokeServer(s, n) end,
+function(r, s) return r:InvokeServer(s) end,
+function(r, s, n) return r:InvokeServer({Type = s, Amount = n}) end,
+}
+local good, nextTry, nameOk = nil, nil, {}
+local function call(r, form, stat, n)
+if r:IsA("RemoteFunction") then pcall(FORMS[form], r, stat, n) else pcall(function() r:FireServer(stat, n) end) end
+end
 while running() do
-task.wait(2)
-if CONFIG.AutoFarm and CONFIG.Mode == "level" then
-for _, k in ipairs({{"StatMelee", "Melee"}, {"StatSword", "Sword"}, {"StatFruit", "Fruit"}, {"StatHealth", "Health"}}) do
-if CONFIG[k[1]] then
-if not remote then
-local all = {}
-for _, folder in ipairs({Functions, Events}) do
-for _, r in ipairs(folder:GetChildren()) do
-table.insert(all, r.Name)
-local n = r.Name:lower()
-if not remote and (n:find("stat") or n:find("point")) then remote = r end
+task.wait(1.5)
+local ps = CONFIG.AutoFarm and CONFIG.Mode == "level" and player:FindFirstChild("PlayerStats")
+local pts = ps and ps:FindFirstChild("Points")
+local remote = Functions:FindFirstChild("Upgrade") or Events:FindFirstChild("Upgrade")
+if pts and pts.Value > 0 and remote and (not nextTry or os.clock() > nextTry) then
+for _, s in ipairs(STATS) do
+if CONFIG[s[1]] then
+if nameOk[s[1]] then
+call(remote, good, nameOk[s[1]], pts.Value)
+else
+for _, name in ipairs(s[2]) do
+for form = good or 1, good or #FORMS do
+local before = pts.Value
+call(remote, form, name, before)
+task.wait(0.4)
+if pts.Value < before then good, nameOk[s[1]] = form, name print("[WePlay HUD] Cộng điểm: " .. s[1] .. " dạng gọi " .. form .. " tên '" .. name .. "' chạy được") break end
 end
+if nameOk[s[1]] then break end
 end
-if remote then print("[WePlay HUD] Cộng điểm: dùng remote " .. remote.Name .. " (BETA, đoán tham số)")
-elseif not dumped then dumped = true warn("[WePlay HUD] Cộng điểm: không thấy remote stat. Remote có: " .. table.concat(all, ", ")) end
+if not nameOk[s[1]] then nextTry = os.clock() + 60 warn("[WePlay HUD] Cộng điểm: thử hết các dạng gọi Upgrade mà Points không giảm, nghỉ 60 giây") end
 end
-if remote then
-if remote:IsA("RemoteFunction") then task.spawn(pcall, remote.InvokeServer, remote, k[2], 1)
-else pcall(remote.FireServer, remote, k[2], 1) end
-end
+break
 end
 end
 end
@@ -3070,7 +3082,7 @@ tile(pages[4], 0, 0, CW, 40, "Auto Level (lv1 → max)", "AutoLevel")
 tile(pages[4], 0, 46, lw, 40, "Auto Add Melee Stats", "StatMelee")
 tile(pages[4], lw + 8, 46, lw, 40, "Auto Add Sword Stats", "StatSword")
 tile(pages[4], 0, 92, lw, 40, "Auto Add Fruit Stats", "StatFruit")
-tile(pages[4], lw + 8, 92, lw, 40, "Auto Add Health Stats", "StatHealth")
+tile(pages[4], lw + 8, 92, lw, 40, "Auto Add Defense Stats", "StatDefense")
 refreshAll = function()
 local runTab = CONFIG.AutoFarm and (CONFIG.Mode == "dungeon" and 1 or CONFIG.Mode == "level" and 2)
 local inLevel = cur == 4
