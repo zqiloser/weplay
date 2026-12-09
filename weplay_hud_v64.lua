@@ -41,7 +41,7 @@ local ok, e = xpcall(function(...)
 local CONFIG = {
 AutoFarm = false,
 AutoHaki = true,
-AutoDungeon = true,
+AutoDungeon = false, -- AutoLevel (farm theo level) chỉ chạy khi false; true = chế độ hầm ngục
 DungeonDifficulty = "Normal",
 
 
@@ -883,7 +883,9 @@ if dist < maxDist then table.insert(list, {model = model, pos = enemyRoot.Positi
 end
 end
 end
-local me = CONFIG.AutoLevel and not CONFIG.AutoDungeon and myLevel()
+local on = CONFIG.AutoLevel and not CONFIG.AutoDungeon
+local me = on and myLevel()
+if on and not me and lastLvLog ~= "nome" then lastLvLog = "nome"; warn("[WePlay HUD] AutoLevel: không đọc được level của mình, farm quái gần nhất") end
 if not me then return list end
 -- AutoLevel: đánh quái cao nhất mà mình còn đánh nổi (<= level mình + LevelAhead); lên max thì tự ở lại quái cao nhất
 local cap, best, low = me + CONFIG.LevelAhead, nil, nil
@@ -893,7 +895,10 @@ low = math.min(low or e.lv, e.lv)
 if e.lv <= cap then best = math.max(best or e.lv, e.lv) end
 end
 end
-if not low then return list end -- shortcut: không đọc được level quái thì đánh như cũ
+if not low then
+if lastLvLog ~= "nomob" then lastLvLog = "nomob"; warn("[WePlay HUD] AutoLevel: không đọc được level quái, farm quái gần nhất") end
+return list
+end -- shortcut: không đọc được level quái thì đánh như cũ
 best = best or low
 if lastLvLog ~= me .. "|" .. best then
 lastLvLog = me .. "|" .. best
