@@ -66,6 +66,7 @@ SelectEvery = 3,
 FarmRange = 5000,
 AutoLevel = true,
 AutoQuest = true,
+StatAuto = false, -- Farm Lv: cộng hết điểm vào stat đang cao nhất (bỏ qua 4 nút cộng riêng)
 M1Fruit = true, -- Farm Lv: spam đánh thường + chiêu của trái / kiếm / melee (mục Dungeon luôn spam cả ba)
 M1Sword = true,
 M1Melee = true,
@@ -1421,7 +1422,8 @@ end)
 -- Tên stat lấy theo tên khung ("Melee", "Sword", "Fruit", "Defense") nhưng chưa kiểm chứng, nên vẫn thử từng tên và nhớ tên làm Points giảm.
 -- Thử vài dạng gọi, dạng nào làm Points giảm thì nhớ và dùng tiếp; không dạng nào được thì báo 1 lần rồi nghỉ 60 giây.
 task.spawn(function()
-local STATS = {{"StatMelee", {"Melee"}}, {"StatSword", {"Sword", "sword"}}, {"StatFruit", {"Fruit", "DF", "Devil Fruit"}}, {"StatDefense", {"Defense"}}}
+-- phần tử 3 = tên giá trị trong PlayerStats để so xem stat nào đang cao nhất
+local STATS = {{"StatMelee", {"Melee"}, "Melee"}, {"StatSword", {"Sword", "sword"}, "sword"}, {"StatFruit", {"Fruit", "DF", "Devil Fruit"}, "DF"}, {"StatDefense", {"Defense"}, "Defense"}}
 local FORMS = {
 function(r, s, n) return r:InvokeServer(s, n) end,
 function(r, s) return r:InvokeServer(s) end,
@@ -1439,8 +1441,19 @@ local gui = ps and player:FindFirstChild("PlayerGui")
 local sf = gui and gui:FindFirstChild("StatsFrame", true)
 local remote = sf and sf:FindFirstChild("RemoteEvent", true) or Functions:FindFirstChild("Upgrade") or Events:FindFirstChild("Upgrade")
 if pts and pts.Value > 0 and remote and (not nextTry or os.clock() > nextTry) then
-for _, s in ipairs(STATS) do
-if CONFIG[s[1]] then
+local pick
+if CONFIG.StatAuto then
+local bestV = -1
+for _, st in ipairs(STATS) do
+local c = ps:FindFirstChild(st[3])
+local v = c and tonumber(c.Value) or 0
+if v > bestV then bestV, pick = v, st end -- hoà thì lấy theo thứ tự Melee, Sword, Fruit, Defense
+end
+else
+for _, st in ipairs(STATS) do if CONFIG[st[1]] then pick = st break end end
+end
+local s = pick
+if s then
 if nameOk[s[1]] then
 call(remote, good, nameOk[s[1]], pts.Value)
 else
@@ -1454,8 +1467,6 @@ end
 if nameOk[s[1]] then break end
 end
 if not nameOk[s[1]] then nextTry = os.clock() + 60 warn("[WePlay HUD] Cộng điểm: thử hết các dạng gọi Upgrade mà Points không giảm, nghỉ 60 giây") end
-end
-break
 end
 end
 end
@@ -3190,13 +3201,15 @@ print("[WePlay HUD] Menu: Rejoin server" .. (ok and "" or (" lỗi: " .. tostrin
 if not ok then rjInfo.Text, rjInfo.TextColor3 = "Không vào lại được: " .. tostring(err), A3 end
 end)
 
-local t3 = (CW - 16) / 3
+local t3, t4 = (CW - 16) / 3, (CW - 24) / 4
 for i, s in ipairs({
-{"Auto Level", "AutoLevel"}, {"Auto Quest", "AutoQuest"}, {"Trái: M1 + chiêu", "M1Fruit"},
-{"Kiếm: M1 + chiêu", "M1Sword"}, {"Melee: M1 + chiêu", "M1Melee"}, {"Cộng điểm Melee", "StatMelee"},
-{"Cộng điểm Sword", "StatSword"}, {"Cộng điểm Fruit", "StatFruit"}, {"Cộng điểm Defense", "StatDefense"},
+{"Auto Level", "AutoLevel"}, {"Auto Quest", "AutoQuest"}, {"Stat cao nhất", "StatAuto"},
+{"Trái: M1 + chiêu", "M1Fruit"}, {"Kiếm: M1 + chiêu", "M1Sword"}, {"Melee: M1 + chiêu", "M1Melee"},
 }) do
 tile(pages[4], ((i - 1) % 3) * (t3 + 8), math.floor((i - 1) / 3) * 46, t3, 40, s[1], s[2])
+end
+for i, s in ipairs({{"Cộng Melee", "StatMelee"}, {"Cộng Sword", "StatSword"}, {"Cộng Fruit", "StatFruit"}, {"Cộng Defense", "StatDefense"}}) do
+tile(pages[4], (i - 1) * (t4 + 8), 92, t4, 40, s[1], s[2])
 end
 refreshAll = function()
 local runTab = CONFIG.AutoFarm and (CONFIG.Mode == "dungeon" and 1 or CONFIG.Mode == "level" and 2)
