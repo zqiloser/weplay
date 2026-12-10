@@ -1468,7 +1468,7 @@ end
 
 for _, d in ipairs(dlg:GetDescendants()) do
 if d:IsA("GuiButton") and d.Visible then
-local txt = d.Text or ""
+local txt = d:IsA("TextButton") and d.Text or ""
 for _, lbl in ipairs(d:GetDescendants()) do
 if lbl:IsA("TextLabel") and lbl.Text ~= "" then txt = txt .. " " .. lbl.Text end
 end
@@ -1484,7 +1484,7 @@ end
 local seen = {}
 for _, d in ipairs(dlg:GetDescendants()) do
 if d:IsA("GuiButton") and d.Visible then
-local t = d.Text or ""
+local t = d:IsA("TextButton") and d.Text or ""
 for _, lbl in ipairs(d:GetDescendants()) do if lbl:IsA("TextLabel") and lbl.Text ~= "" then t = t .. " " .. lbl.Text end end
 if #seen < 8 then seen[#seen + 1] = d.Name .. "='" .. t:sub(1, 40) .. "'" end
 end
