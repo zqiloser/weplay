@@ -452,7 +452,7 @@ end
 style.set(env.WePlayStyle or CONFIG.DungeonStyle)
 
 
-function style.dodge() return CONFIG.AutoDodge and lowHp end
+function style.dodge() return CONFIG.AutoDodge and lowHp and CONFIG.Mode ~= "level" end -- Farm Lv chỉ dồn damage, không né
 
 local healApi = {busy = false, skip = function() return false end, isTool = function() return false end}
 local orbitStep = 0
@@ -1139,7 +1139,8 @@ end
 
 if hum and hum.MaxHealth > 0 then
 local ratio = hum.Health / hum.MaxHealth
-if ratio < math.min(CONFIG.LowHpPercent, 0.3) then lowHp = true
+if CONFIG.Mode == "level" then lowHp = false -- Farm Lv: không lùi/bay lên khi máu thấp
+elseif ratio < math.min(CONFIG.LowHpPercent, 0.3) then lowHp = true
 elseif ratio >= CONFIG.RecoverPercent then lowHp = false end
 updateTier(ratio)
 dodgeStats.hpRatio = ratio
@@ -2479,7 +2480,7 @@ local anchorRoot = getRoot(anchor)
 if anchorRoot and os.clock() - lastScan > 0.5 then
 lastScan = os.clock()
 hopGroup = getNearestEnemies(math.max(CONFIG.HopTargets, 1), anchorRoot.Position, CONFIG.HopRange)
-bossOnly = #getNearestEnemies(2, anchorRoot.Position, math.huge) <= 1
+bossOnly = CONFIG.Mode ~= "level" and #getNearestEnemies(2, anchorRoot.Position, math.huge) <= 1 -- Farm Lv: không dùng chế độ đánh boss (kite/né)
 updateGather(anchor, anchorRoot)
 end
 updateBoss()
