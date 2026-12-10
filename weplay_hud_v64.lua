@@ -1345,6 +1345,7 @@ local sea2Eligible
 do
 -- Auto Sea 2: tự nhận quest Kill 1 Seasoned Fishman, lấy Map, trả Traveler và dịch chuyển sang Sea 2 (chỉ chạy khi Farm Lv bật)
 local SEA1_ID, SEA2_ID = 4520749081, 6381829480
+local sea2Pause = 0 -- sau mỗi lần thất bại nghỉ một lúc, trong lúc nghỉ Auto Quest chạy lại bình thường
 local sea2Travel = false -- đã trả Map xong, chỉ còn việc dịch chuyển
 pcall(function()
 for _, d in ipairs(ReplicatedStorage:GetDescendants()) do
@@ -1373,7 +1374,7 @@ local me = myLevel()
 local ps = player:FindFirstChild("PlayerStats")
 local prog = ps and ps:FindFirstChild("SecondSeaProgression")
 if not (me and prog and prog:IsA("ValueBase")) then return false end
-return me >= 2250 and (tostring(prog.Value) == "No" or sea2Travel)
+return me >= 2250 and os.clock() >= sea2Pause
 end
 
 local function hasSea2Map()
@@ -1446,7 +1447,10 @@ task.wait(0.4)
 local pg = player:FindFirstChild("PlayerGui")
 local mainGui = pg and pg:FindFirstChild("MainGui")
 local dlg = mainGui and mainGui:FindFirstChild("Dialogue")
-if not (dlg and dlg.Visible) then return false, "hộp thoại Traveler chưa mở" end
+if not (dlg and dlg.Visible) then
+return false, "hộp thoại Traveler chưa mở (NPC=" .. npc.ClassName .. " ProximityPrompt=" .. tostring(pp ~= nil) .. " ClickDetector=" .. tostring(cd ~= nil)
+.. " fireproximityprompt=" .. tostring(fireproximityprompt ~= nil) .. " fireclickdetector=" .. tostring(fireclickdetector ~= nil) .. " dlg=" .. tostring(dlg ~= nil) .. ")"
+end
 
 for _, d in ipairs(dlg:GetDescendants()) do
 if d:IsA("GuiButton") and d.Visible then
@@ -1463,14 +1467,22 @@ end
 end
 end
 end
-return false, "không tìm thấy nút phù hợp trong hộp thoại Traveler"
+local seen = {}
+for _, d in ipairs(dlg:GetDescendants()) do
+if d:IsA("GuiButton") and d.Visible then
+local t = d.Text or ""
+for _, lbl in ipairs(d:GetDescendants()) do if lbl:IsA("TextLabel") and lbl.Text ~= "" then t = t .. " " .. lbl.Text end end
+if #seen < 8 then seen[#seen + 1] = d.Name .. "='" .. t:sub(1, 40) .. "'" end
+end
+end
+return false, "không tìm thấy nút phù hợp trong hộp thoại Traveler; các nút đang hiện: " .. table.concat(seen, " | ")
 end
 
 task.spawn(function()
-local tries, cooldownUntil = 0, 0
+local tries = 0
 while running() do
 task.wait(1.5)
-if os.clock() < cooldownUntil then continue end
+if os.clock() < sea2Pause then continue end
 if not sea2Eligible() then
 if sea2State ~= "IDLE" then setSea2State("IDLE", "không còn điều kiện hoặc đã qua Sea 2") end
 tries = 0
@@ -1481,7 +1493,7 @@ local cq = player:FindFirstChild("CurrentQuest")
 local qf = Functions:FindFirstChild("Quest")
 if not (cq and qf) then
 warn("[WePlay HUD] Auto Sea 2: không đọc được CurrentQuest hoặc Functions.Quest")
-cooldownUntil = os.clock() + 15
+sea2Pause = os.clock() + 15
 continue
 end
 
@@ -1501,7 +1513,7 @@ tries = tries + 1
 warn("[WePlay HUD] Auto Sea 2: trả Map chưa xong (" .. tostring(whyTurn or "thử lại") .. ") [" .. tries .. "/5]")
 if tries >= 5 then
 tries = 0
-cooldownUntil = os.clock() + 60
+sea2Pause = os.clock() + 60
 end
 end
 else
@@ -1518,12 +1530,12 @@ task.wait(35)
 if game.PlaceId == SEA1_ID then
 tries = tries + 1
 warn("[WePlay HUD] Auto Sea 2: quá 35s chưa sang Sea 2, thử lại [" .. tries .. "/3]")
-if tries >= 3 then tries = 0 cooldownUntil = os.clock() + 60 end
+if tries >= 3 then tries = 0 sea2Pause = os.clock() + 60 end
 end
 else
 tries = tries + 1
 warn("[WePlay HUD] Auto Sea 2: lỗi tương tác chuyển Sea 2 (" .. tostring(whyTp) .. ")")
-if tries >= 5 then tries = 0 cooldownUntil = os.clock() + 60 end
+if tries >= 5 then tries = 0 sea2Pause = os.clock() + 60 end
 end
 continue
 end
