@@ -1454,6 +1454,14 @@ local pg = player:FindFirstChild("PlayerGui")
 local mainGui = pg and pg:FindFirstChild("MainGui")
 local dlg = mainGui and mainGui:FindFirstChild("Dialogue")
 if not (dlg and dlg.Visible) then
+-- NPC là Part trơn (không có ProximityPrompt); game mở hộp thoại bằng require(DialogueModule).Init(tên NPC)
+local dm = dlg and dlg:FindFirstChild("DialogueModule")
+if dm then
+pcall(function() require(dm).Init(npc.Name) end)
+task.wait(0.8)
+end
+end
+if not (dlg and dlg.Visible) then
 return false, "hộp thoại Traveler chưa mở (NPC=" .. npc.ClassName .. " ProximityPrompt=" .. tostring(pp ~= nil) .. " ClickDetector=" .. tostring(cd ~= nil)
 .. " fireproximityprompt=" .. tostring(fireproximityprompt ~= nil) .. " fireclickdetector=" .. tostring(fireclickdetector ~= nil) .. " dlg=" .. tostring(dlg ~= nil) .. ")"
 end
