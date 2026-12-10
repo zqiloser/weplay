@@ -1627,7 +1627,7 @@ end)
 return ok, top
 end
 local lastKey, lastProg, lastChange = nil, nil, os.clock()
-local heldKey, cancelledKey, curTake, snap, deadSince = nil, nil, nil, nil, nil
+local heldKey, cancelledKey, curTake, snap, deadSince = nil, nil, nil, nil, 0
 while running() do
 task.wait(1)
 local cq, qf = player:FindFirstChild("CurrentQuest"), Functions:FindFirstChild("Quest")
@@ -1653,9 +1653,8 @@ snap = exp1 and lvl1 and need1 and {exp = exp1, lvl = lvl1, need = need1} or nil
 if active and cq.Value ~= "" then
 local tgt0, p0 = questTarget(), player:FindFirstChild("QuestProgress")
 if tgt0 and not questMobAlive(tgt0) and (not p0 or p0.Value == 0) then
-deadSince = deadSince or os.clock()
-if os.clock() - deadSince > 3 then
-deadSince = os.clock() + 5 -- nghỉ 8s giữa các lần thử đổi
+if os.clock() > deadSince then
+deadSince = os.clock() + 3 -- đổi ngay khi quái chưa hồi (không chờ), nghỉ 3s giữa các lần thử
 local me0 = myLevel()
 local alt = me0 and candidates(me0)
 for _, c in ipairs(alt or {}) do
@@ -1667,8 +1666,6 @@ break
 end
 end
 end
-else
-deadSince = nil
 end
 -- chống kẹt: quest không tiến triển (có quái sống mà vẫn 90s đứng yên) thì huỷ, 5 phút sau mới nhận lại quest đó.
 -- Nếu chưa có quái nào sống (đang chờ hồi sinh) thì chờ tối đa 10 phút.
