@@ -1454,7 +1454,17 @@ local pg = player:FindFirstChild("PlayerGui")
 local mainGui = pg and pg:FindFirstChild("MainGui")
 local dlg = mainGui and mainGui:FindFirstChild("Dialogue")
 if not (dlg and dlg.Visible) then
--- NPC là Part trơn (không có ProximityPrompt); game mở hộp thoại bằng require(DialogueModule).Init(tên NPC)
+-- game hiện nút "Tương tác" khi đứng gần NPC (phím E trên PC): thử bấm E trước
+pcall(function()
+local vim = game:GetService("VirtualInputManager")
+vim:SendKeyEvent(true, Enum.KeyCode.E, false, game)
+task.wait(0.15)
+vim:SendKeyEvent(false, Enum.KeyCode.E, false, game)
+end)
+task.wait(0.8)
+end
+if not (dlg and dlg.Visible) then
+-- NPC là Part trơn (không có ProximityPrompt); thử require(DialogueModule).Init(tên NPC)
 local dm = dlg and dlg:FindFirstChild("DialogueModule")
 if dm then
 pcall(function() require(dm).Init(npc.Name) end)
