@@ -1616,7 +1616,7 @@ for _, c in ipairs(out) do if c.lv <= me and c.lv > top then top = c.lv end end
 for _, c in ipairs(out) do
 if c.lv <= me then
 ok[#ok + 1] = c
-c.pref = top == doneTopLv and c.alive and c.lv > deadLv and 1 or 0 -- chỉ khi đã xong quest mới nhất của bậc này mà quái chưa hồi mới ưu tiên quest cũ có quái sống
+c.pref = c.alive and c.lv > deadLv and 1 or 0 -- quest có quái đang sống luôn được ưu tiên: quest mới chưa có quái thì làm quest cũ, quái mới hồi thì quay lại
 end
 end
 table.sort(ok, function(a, b)
@@ -1627,7 +1627,7 @@ end)
 return ok, top
 end
 local lastKey, lastProg, lastChange = nil, nil, os.clock()
-local heldKey, cancelledKey, curTake, snap = nil, nil, nil, nil
+local heldKey, cancelledKey, curTake, snap, deadSince = nil, nil, nil, nil, nil
 while running() do
 task.wait(1)
 local cq, qf = player:FindFirstChild("CurrentQuest"), Functions:FindFirstChild("Quest")
@@ -1651,6 +1651,25 @@ end
 if cq and cq.Value ~= "" then heldKey = cq.Value end
 snap = exp1 and lvl1 and need1 and {exp = exp1, lvl = lvl1, need = need1} or nil
 if active and cq.Value ~= "" then
+local tgt0, p0 = questTarget(), player:FindFirstChild("QuestProgress")
+if tgt0 and not questMobAlive(tgt0) and (not p0 or p0.Value == 0) then
+deadSince = deadSince or os.clock()
+if os.clock() - deadSince > 3 then
+deadSince = os.clock() + 5 -- nghỉ 8s giữa các lần thử đổi
+local me0 = myLevel()
+local alt = me0 and candidates(me0)
+for _, c in ipairs(alt or {}) do
+if c.pref == 1 and c.key ~= cq.Value and os.clock() > (bad[c.key] or 0) then
+bad[cq.Value], cancelledKey = os.clock() + 20, cq.Value
+print("[WePlay HUD] Auto Quest: quái '" .. tgt0 .. "' chưa hồi, đổi sang quest '" .. c.key .. "' có quái sống")
+task.spawn(pcall, function() Functions.EtcFunction:InvokeServer("CancelQuest", {}) end)
+break
+end
+end
+end
+else
+deadSince = nil
+end
 -- chống kẹt: quest không tiến triển (có quái sống mà vẫn 90s đứng yên) thì huỷ, 5 phút sau mới nhận lại quest đó.
 -- Nếu chưa có quái nào sống (đang chờ hồi sinh) thì chờ tối đa 10 phút.
 local qp = player:FindFirstChild("QuestProgress")
