@@ -1344,7 +1344,7 @@ end)
 local sea2Eligible
 do
 -- Auto Sea 2: tự nhận quest Kill 1 Seasoned Fishman, lấy Map, trả Traveler và dịch chuyển sang Sea 2 (chỉ chạy khi Farm Lv bật)
-local SEA1_ID, SEA2_ID = 4520749081, 6381829480
+local SEA1_ID, SEA2_ID, SEA3_ID = 4520749081, 6381829480, nil
 local sea2Pause = 0 -- sau mỗi lần thất bại nghỉ một lúc, trong lúc nghỉ Auto Quest chạy lại bình thường
 local sea2Travel = false -- đã trả Map xong, chỉ còn việc dịch chuyển
 pcall(function()
@@ -1356,6 +1356,7 @@ local w = m.WorldsId or m
 if type(w) == "table" and type(w.KingLegacy) == "table" then
 SEA1_ID = tonumber(w.KingLegacy.FirstSea) or SEA1_ID
 SEA2_ID = tonumber(w.KingLegacy.SecondSea) or SEA2_ID
+SEA3_ID = tonumber(w.KingLegacy.ThirdSea)
 break
 end
 end
@@ -1425,9 +1426,14 @@ end
 return false
 end
 
-local function interactTraveler(keywords)
+local function interactTraveler(keywords, npcName)
 local allNpc = Workspace:FindFirstChild("AllNPC")
-local npc = allNpc and allNpc:FindFirstChild("Traveler")
+local npc = allNpc and allNpc:FindFirstChild(npcName or "Traveler")
+if not npc and npcName then
+for _, d in ipairs(allNpc and allNpc:GetChildren() or {}) do
+if d.Name:lower():find(npcName:lower(), 1, true) then npc = d break end
+end
+end
 local _, hum, myRoot = getCharacter()
 if not (npc and hum and myRoot and hum.Health > 0) then return false, "không thấy NPC Traveler hoặc nhân vật chết" end
 local targetPos = npc:IsA("Model") and npc:GetPivot().Position or (npc:IsA("BasePart") and npc.Position)
@@ -1552,6 +1558,38 @@ end
 end
 end
 end)
+
+-- Auto Sea 3: ở Sea 2, đủ Lv 4000 thì bay tới NPC The Squid (bến Viridans, Japan Island) và bấm nút đi Sea 3.
+-- Chỉ lo phần dịch chuyển (tài khoản đã mở khoá Sea 3). Chưa có phần làm quest mở khoá (Heart of the Sea + boss Kraken) vì chưa có dữ liệu game;
+-- nếu chưa mở khoá thì log sẽ liệt kê các nút trong hộp thoại để biết quest cần gì.
+task.spawn(function()
+local tries, pause = 0, 0
+while running() do
+task.wait(2)
+local me = myLevel()
+local on = CONFIG.AutoFarm and CONFIG.Mode == "level" and CONFIG.AutoSea2 and game.PlaceId == SEA2_ID and me and me >= 4000 and os.clock() >= pause
+CONFIG.Sea3Busy = on and true or false
+if not on then continue end
+currentTarget = nil
+if writefile then pcall(writefile, "WePlayHUD_resume.txt", os.time() .. "|level") end
+local q = queue_on_teleport or (syn and syn.queue_on_teleport)
+if q then pcall(q, 'loadstring(game:HttpGet("https://raw.githubusercontent.com/zqiloser/weplay/main/weplay_hud_v64.lua"))()') end
+local ok, why = interactTraveler({"third sea", "sea 3", "travel", "teleport", "yes"}, "squid")
+if ok then
+warn("[WePlay HUD] Auto Sea 3: đã bấm nút dịch chuyển, chờ sang Sea 3")
+task.wait(35)
+if game.PlaceId == SEA2_ID then
+tries = tries + 1
+warn("[WePlay HUD] Auto Sea 3: quá 35s chưa sang Sea 3 [" .. tries .. "/3]")
+if tries >= 3 then tries, pause = 0, os.clock() + 120 end
+end
+else
+tries = tries + 1
+warn("[WePlay HUD] Auto Sea 3: " .. tostring(why) .. " [" .. tries .. "/3]")
+if tries >= 3 then tries, pause = 0, os.clock() + 120 end
+end
+end
+end)
 end
 -- Auto Quest: Wukong gọi Functions.Quest:InvokeServer("take", tên quest), tên quest = chuỗi CurrentQuest ("Kill 4 Sand Bandit").
 -- Danh sách quest lấy từ module QuestManager của game (require được thì dùng), không thì đoán "Kill N <tên quái>" rồi thử từng cái.
@@ -1631,7 +1669,7 @@ local heldKey, cancelledKey, curTake, snap, deadSince = nil, nil, nil, nil, 0
 while running() do
 task.wait(1)
 local cq, qf = player:FindFirstChild("CurrentQuest"), Functions:FindFirstChild("Quest")
-local active = CONFIG.AutoFarm and CONFIG.Mode == "level" and CONFIG.AutoLevel and CONFIG.AutoQuest and cq and qf and not sea2Eligible()
+local active = CONFIG.AutoFarm and CONFIG.Mode == "level" and CONFIG.AutoLevel and CONFIG.AutoQuest and cq and qf and not sea2Eligible() and not CONFIG.Sea3Busy
 local ps = player:FindFirstChild("PlayerStats")
 local function stat(nm) local c = ps and ps:FindFirstChild(nm) return c and tonumber(c.Value) end
 local exp1, lvl1, need1 = stat("exp"), stat("lvl"), stat("expneed")
@@ -3500,7 +3538,7 @@ if not ok then rjInfo.Text, rjInfo.TextColor3 = "Không vào lại được: " .
 end)
 
 local t3, t4 = (CW - 16) / 3, (CW - 24) / 4
-for i, s in ipairs({{"Auto Level", "AutoLevel"}, {"Auto Quest", "AutoQuest"}, {"Auto Sea 2", "AutoSea2"}}) do
+for i, s in ipairs({{"Auto Level", "AutoLevel"}, {"Auto Quest", "AutoQuest"}, {"Auto Sea", "AutoSea2"}}) do
 tile(pages[4], (i - 1) * (t3 + 8), 0, t3, 40, s[1], s[2])
 end
 for i, s in ipairs({{"Trái: M1 + chiêu", "M1Fruit"}, {"Kiếm: M1 + chiêu", "M1Sword"}, {"Melee: M1 + chiêu", "M1Melee"}}) do
