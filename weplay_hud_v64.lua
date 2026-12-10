@@ -66,6 +66,7 @@ SelectEvery = 3,
 FarmRange = 5000,
 AutoLevel = true,
 AutoQuest = true,
+AutoSea2 = true,
 M1Fruit = true, -- Farm Lv: spam đánh thường + chiêu của trái / kiếm / melee (mục Dungeon luôn spam cả ba)
 M1Sword = true,
 M1Melee = true,
@@ -1339,6 +1340,206 @@ end
 end
 spawnConn:Disconnect()
 end)
+local sea2Eligible
+do
+-- Auto Sea 2: tự nhận quest Kill 1 Seasoned Fishman, lấy Map, trả Traveler và dịch chuyển sang Sea 2 (chỉ chạy khi Farm Lv bật)
+local SEA1_ID, SEA2_ID = 4520749081, 6381829480
+local sea2Travel = false -- đã trả Map xong, chỉ còn việc dịch chuyển
+pcall(function()
+for _, d in ipairs(ReplicatedStorage:GetDescendants()) do
+if d:IsA("ModuleScript") then
+local ok, m = pcall(require, d)
+if ok and type(m) == "table" then
+local w = m.WorldsId or m
+if type(w) == "table" and type(w.KingLegacy) == "table" then
+SEA1_ID = tonumber(w.KingLegacy.FirstSea) or SEA1_ID
+SEA2_ID = tonumber(w.KingLegacy.SecondSea) or SEA2_ID
+break
+end
+end
+end
+end
+end)
+
+local sea2State = "IDLE"
+local sea2BossQuest = "Kill 1 Seasoned Fishman"
+local sea2MapQuest = "Second Sea Map"
+
+function sea2Eligible()
+if not (CONFIG.AutoFarm and CONFIG.Mode == "level" and CONFIG.AutoSea2) then return false end
+if game.PlaceId ~= SEA1_ID then return false end
+local me = myLevel()
+local ps = player:FindFirstChild("PlayerStats")
+local prog = ps and ps:FindFirstChild("SecondSeaProgression")
+if not (me and prog and prog:IsA("ValueBase")) then return false end
+return me >= 2250 and (tostring(prog.Value) == "No" or sea2Travel)
+end
+
+local function hasSea2Map()
+local cq = player:FindFirstChild("CurrentQuest")
+if cq and tostring(cq.Value) == sea2MapQuest then return true end
+for _, container in ipairs({player.Character, player:FindFirstChildOfClass("Backpack")}) do
+if container then
+for _, item in ipairs(container:GetChildren()) do
+if item:IsA("Tool") and item.Name:lower():find("map", 1, true) then return true end
+end
+end
+end
+local ps = player:FindFirstChild("PlayerStats")
+if ps then
+for _, d in ipairs(ps:GetDescendants()) do
+if d:IsA("ValueBase") and d.Name:lower():find("map", 1, true) then
+local v = tonumber(d.Value)
+if v and v > 0 then return true end
+if tostring(d.Value) == "true" or tostring(d.Value) == "Yes" then return true end
+end
+end
+end
+return false
+end
+
+local function setSea2State(st, msg)
+if sea2State ~= st then
+sea2State = st
+warn("[WePlay HUD] Auto Sea 2: " .. st .. (msg and (" - " .. msg) or ""))
+end
+end
+
+local function fireGuiButton(btn)
+if not (btn and btn:IsA("GuiButton") and btn.Visible) then return false end
+if firesignal then
+pcall(firesignal, btn.Activated)
+pcall(firesignal, btn.MouseButton1Click)
+return true
+end
+if getconnections then
+for _, sig in ipairs({btn.Activated, btn.MouseButton1Click}) do
+for _, conn in ipairs(getconnections(sig)) do
+pcall(function() conn:Fire() end)
+end
+end
+return true
+end
+return false
+end
+
+local function interactTraveler(keywords)
+local allNpc = Workspace:FindFirstChild("AllNPC")
+local npc = allNpc and allNpc:FindFirstChild("Traveler")
+local _, hum, myRoot = getCharacter()
+if not (npc and hum and myRoot and hum.Health > 0) then return false, "không thấy NPC Traveler hoặc nhân vật chết" end
+local targetPos = npc:IsA("Model") and npc:GetPivot().Position or (npc:IsA("BasePart") and npc.Position)
+if not targetPos then return false, "không đọc được vị trí Traveler" end
+
+myRoot.AssemblyLinearVelocity = Vector3.zero
+myRoot.AssemblyAngularVelocity = Vector3.zero
+myRoot.CFrame = CFrame.new(targetPos + Vector3.new(0, 3, 4), targetPos)
+task.wait(0.35)
+
+local pp = npc:FindFirstChildWhichIsA("ProximityPrompt", true)
+local cd = npc:FindFirstChildWhichIsA("ClickDetector", true)
+if pp and fireproximityprompt then pcall(fireproximityprompt, pp) end
+if cd and fireclickdetector then pcall(fireclickdetector, cd) end
+task.wait(0.4)
+
+local pg = player:FindFirstChild("PlayerGui")
+local mainGui = pg and pg:FindFirstChild("MainGui")
+local dlg = mainGui and mainGui:FindFirstChild("Dialogue")
+if not (dlg and dlg.Visible) then return false, "hộp thoại Traveler chưa mở" end
+
+for _, d in ipairs(dlg:GetDescendants()) do
+if d:IsA("GuiButton") and d.Visible then
+local txt = d.Text or ""
+for _, lbl in ipairs(d:GetDescendants()) do
+if lbl:IsA("TextLabel") and lbl.Text ~= "" then txt = txt .. " " .. lbl.Text end
+end
+local low = txt:lower()
+for _, kw in ipairs(keywords) do
+if low:find(kw, 1, true) then
+fireGuiButton(d)
+return true
+end
+end
+end
+end
+return false, "không tìm thấy nút phù hợp trong hộp thoại Traveler"
+end
+
+task.spawn(function()
+local tries, cooldownUntil = 0, 0
+while running() do
+task.wait(1.5)
+if os.clock() < cooldownUntil then continue end
+if not sea2Eligible() then
+if sea2State ~= "IDLE" then setSea2State("IDLE", "không còn điều kiện hoặc đã qua Sea 2") end
+tries = 0
+continue
+end
+
+local cq = player:FindFirstChild("CurrentQuest")
+local qf = Functions:FindFirstChild("Quest")
+if not (cq and qf) then
+warn("[WePlay HUD] Auto Sea 2: không đọc được CurrentQuest hoặc Functions.Quest")
+cooldownUntil = os.clock() + 15
+continue
+end
+
+if hasSea2Map() then
+setSea2State("TURN_IN", "đã có Map, bay tới Traveler trả quest")
+currentTarget = nil
+local okTurn, whyTurn = interactTraveler({"second sea", "map", "yes", "accept", "ok", "confirm", "tiếp", "đồng ý"})
+task.wait(1)
+local ps = player:FindFirstChild("PlayerStats")
+local prog = ps and ps:FindFirstChild("SecondSeaProgression")
+if (prog and tostring(prog.Value) == "Yes") or (not hasSea2Map() and tostring(cq.Value) ~= sea2BossQuest) then
+setSea2State("TRAVEL", "đã trả Map, chuẩn bị dịch chuyển sang Sea 2")
+sea2Travel = true
+tries = 0
+else
+tries = tries + 1
+warn("[WePlay HUD] Auto Sea 2: trả Map chưa xong (" .. tostring(whyTurn or "thử lại") .. ") [" .. tries .. "/5]")
+if tries >= 5 then
+tries = 0
+cooldownUntil = os.clock() + 60
+end
+end
+else
+local ps = player:FindFirstChild("PlayerStats")
+local prog = ps and ps:FindFirstChild("SecondSeaProgression")
+if sea2Travel or (prog and tostring(prog.Value) == "Yes") then
+setSea2State("TRAVEL", "đã mở khoá Sea 2, đang dịch chuyển")
+if writefile then pcall(writefile, "WePlayHUD_resume.txt", os.time() .. "|level") end
+local q = queue_on_teleport or (syn and syn.queue_on_teleport)
+if q then pcall(q, 'loadstring(game:HttpGet("https://raw.githubusercontent.com/zqiloser/weplay/main/weplay_hud_v64.lua"))()') end
+local okTp, whyTp = interactTraveler({"second sea", "sea 2", "travel", "yes", "teleport", "ok", "đồng ý"})
+if okTp then
+task.wait(35)
+if game.PlaceId == SEA1_ID then
+tries = tries + 1
+warn("[WePlay HUD] Auto Sea 2: quá 35s chưa sang Sea 2, thử lại [" .. tries .. "/3]")
+if tries >= 3 then tries = 0 cooldownUntil = os.clock() + 60 end
+end
+else
+tries = tries + 1
+warn("[WePlay HUD] Auto Sea 2: lỗi tương tác chuyển Sea 2 (" .. tostring(whyTp) .. ")")
+if tries >= 5 then tries = 0 cooldownUntil = os.clock() + 60 end
+end
+continue
+end
+
+setSea2State("KILL_BOSS", "nhận và giữ quest " .. sea2BossQuest)
+if tostring(cq.Value) ~= sea2BossQuest then
+if tostring(cq.Value) ~= "" then
+task.spawn(pcall, function() Functions.EtcFunction:InvokeServer("CancelQuest", {}) end)
+task.wait(0.5)
+end
+task.spawn(pcall, function() qf:InvokeServer("take", sea2BossQuest) end)
+task.wait(0.8)
+end
+end
+end
+end)
+end
 -- Auto Quest: Wukong gọi Functions.Quest:InvokeServer("take", tên quest), tên quest = chuỗi CurrentQuest ("Kill 4 Sand Bandit").
 -- Danh sách quest lấy từ module QuestManager của game (require được thì dùng), không thì đoán "Kill N <tên quái>" rồi thử từng cái.
 -- Quay lại quest cũ: quest cao nhất mà quái chưa hồi sinh thì nhận quest thấp hơn có quái đang sống để khỏi đứng chờ;
@@ -1417,7 +1618,7 @@ local heldKey, cancelledKey, curTake, snap = nil, nil, nil, nil
 while running() do
 task.wait(1)
 local cq, qf = player:FindFirstChild("CurrentQuest"), Functions:FindFirstChild("Quest")
-local active = CONFIG.AutoFarm and CONFIG.Mode == "level" and CONFIG.AutoLevel and CONFIG.AutoQuest and cq and qf
+local active = CONFIG.AutoFarm and CONFIG.Mode == "level" and CONFIG.AutoLevel and CONFIG.AutoQuest and cq and qf and not sea2Eligible()
 local ps = player:FindFirstChild("PlayerStats")
 local function stat(nm) local c = ps and ps:FindFirstChild(nm) return c and tonumber(c.Value) end
 local exp1, lvl1, need1 = stat("exp"), stat("lvl"), stat("expneed")
@@ -3270,8 +3471,8 @@ if not ok then rjInfo.Text, rjInfo.TextColor3 = "Không vào lại được: " .
 end)
 
 local t3, t4 = (CW - 16) / 3, (CW - 24) / 4
-for i, s in ipairs({{"Auto Level", "AutoLevel"}, {"Auto Quest", "AutoQuest"}}) do
-tile(pages[4], (i - 1) * ((CW - 8) / 2 + 8), 0, (CW - 8) / 2, 40, s[1], s[2])
+for i, s in ipairs({{"Auto Level", "AutoLevel"}, {"Auto Quest", "AutoQuest"}, {"Auto Sea 2", "AutoSea2"}}) do
+tile(pages[4], (i - 1) * (t3 + 8), 0, t3, 40, s[1], s[2])
 end
 for i, s in ipairs({{"Trái: M1 + chiêu", "M1Fruit"}, {"Kiếm: M1 + chiêu", "M1Sword"}, {"Melee: M1 + chiêu", "M1Melee"}}) do
 tile(pages[4], (i - 1) * (t3 + 8), 46, t3, 40, s[1], s[2])
